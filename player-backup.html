@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPTV Local Player & Live Streamer</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #090d16;
+      color: #f1f5f9;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #38bdf8;
+      white-space: nowrap;
+    }
+    .brand-icon {
+      background: #0284c7;
+      color: white;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.8rem;
+    }
+    .custom-bar {
+      display: flex;
+      flex: 1;
+      min-width: 280px;
+      gap: 8px;
+    }
+    input, select {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: #38bdf8;
+    }
+    .custom-bar input {
+      flex: 1;
+    }
+    button {
+      background: #0284c7;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: background 0.15s;
+    }
+    button:hover {
+      background: #0369a1;
+    }
+
+    .app-body {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 410px;
+      min-width: 330px;
+      background: #0f172a;
+      border-right: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+    }
+    .quick-tabs {
+      display: flex;
+      background: #090d16;
+      border-bottom: 1px solid #1e293b;
+      padding: 6px;
+      gap: 4px;
+      overflow-x: auto;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 8px 6px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      text-align: center;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover {
+      background: #334155;
+      color: #f8fafc;
+    }
+    .tab-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #38bdf8;
+    }
+
+    .sidebar-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .filter-row {
+      display: flex;
+      gap: 8px;
+    }
+    .filter-row select, .filter-row input {
+      flex: 1;
+    }
+    label {
+      font-size: 11px;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 3px;
+      display: block;
+    }
+    .channel-count {
+      font-size: 11px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .channel-count span.link {
+      color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .channel-list {
+      flex: 1;
+      overflow-y: auto;
+      list-style: none;
+    }
+    .channel-item {
+      padding: 11px 14px;
+      border-bottom: 1px solid #1e293b;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: background 0.1s;
+      border-left: 3px solid transparent;
+    }
+    .channel-item:hover {
+      background: #1e293b;
+    }
+    .channel-item.active {
+      background: #0c4a6e;
+      border-left-color: #38bdf8;
+    }
+    .channel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .channel-meta {
+      font-size: 11px;
+      color: #94a3b8;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .tag-live {
+      background: #14532d;
+      color: #4ade80;
+      border: 1px solid #166534;
+    }
+    .tag-lang {
+      background: #1e3a5f;
+      color: #7dd3fc;
+      border: 1px solid #1e4076;
+    }
+    .tag-cat {
+      background: #312e81;
+      color: #a5b4fc;
+      border: 1px solid #3730a3;
+    }
+
+    /* Player View */
+    .player-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px;
+      overflow-y: auto;
+      align-items: center;
+    }
+    .player-card {
+      width: 100%;
+      max-width: 980px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 30px -10px rgba(0,0,0,0.7);
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Player Controls bar (Audio switcher, status) */
+    .player-toolbar {
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .now-playing-info {
+      flex: 1;
+      min-width: 250px;
+    }
+    .now-playing-info h2 {
+      font-size: 1.15rem;
+      margin-bottom: 4px;
+      color: #f8fafc;
+    }
+    .now-playing-info p {
+      font-size: 12px;
+      color: #38bdf8;
+      word-break: break-all;
+    }
+
+    .audio-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #1e293b;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+    }
+    .audio-controls label {
+      margin: 0;
+      font-size: 12px;
+      color: #f1f5f9;
+      font-weight: 600;
+      white-space: nowrap;
+      text-transform: none;
+    }
+    .audio-controls select {
+      background: #0f172a;
+      border: 1px solid #475569;
+      padding: 6px 10px;
+      font-size: 12px;
+      min-width: 160px;
+    }
+
+    .status-badge {
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 14px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status-badge.live {
+      background: #14532d;
+      color: #4ade80;
+    }
+    .status-badge.connecting {
+      background: #78350f;
+      color: #fbbf24;
+    }
+    .status-badge.error {
+      background: #7f1d1d;
+      color: #f87171;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: #475569;
+    }
+    .loading {
+      padding: 24px;
+      text-align: center;
+      color: #64748b;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      display: inline-block;
+      width: 18px;
+      height: 18px;
+      border: 2px solid #334155;
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-icon">▶ LIVE</span> IPTV Player</div>
+    <div class="custom-bar">
+      <input id="customUrl" type="text" placeholder="Paste any custom .m3u8 stream URL..." />
+      <button onclick="playCustom()">Play URL</button>
+    </div>
+  </header>
+
+  <div class="app-body">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <!-- Quick Filter Tabs -->
+      <div class="quick-tabs">
+        <div class="tab-btn active" id="tabTelugu" onclick="selectTab('telugu')">⭐ Telugu</div>
+        <div class="tab-btn" id="tabWildlife" onclick="selectTab('wildlife')">🦁 Wildlife / Animal Planet</div>
+        <div class="tab-btn" id="tabKids" onclick="selectTab('kids')">🎈 Kids</div>
+        <div class="tab-btn" id="tabIndia" onclick="selectTab('india')">🇮🇳 India</div>
+        <div class="tab-btn" id="tabAll" onclick="selectTab('all')">🌍 All</div>
+      </div>
+
+      <div class="sidebar-header">
+        <div id="countrySelectContainer" style="display: none;">
+          <label>Select Country / Playlist</label>
+          <select id="playlistSelect" onchange="onPlaylistChange()" style="width:100%"></select>
+        </div>
+
+        <div class="filter-row" id="filtersRow">
+          <div style="flex:1">
+            <label>Language Filter</label>
+            <select id="langFilter" onchange="filterChannels()" style="width:100%">
+              <option value="">All Languages</option>
+            </select>
+          </div>
+          <div style="flex:1">
+            <label>Category Filter</label>
+            <select id="catFilter" onchange="filterChannels()" style="width:100%">
+              <option value="">All Categories</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label>Search Channel</label>
+          <input id="searchInput" type="text" placeholder="Search (e.g. Animal, Gemini, ETV)..." oninput="filterChannels()" style="width:100%" />
+        </div>
+
+        <div class="channel-count">
+          <span id="channelCountText">0 channels</span>
+          <span class="link" onclick="reloadCurrentTab()">⟳ Reload</span>
+        </div>
+      </div>
+
+      <ul id="channelList" class="channel-list">
+        <div class="loading"><span class="spinner"></span> Loading channels...</div>
+      </ul>
+    </div>
+
+    <!-- Main Player Area -->
+    <div class="player-container">
+      <div class="player-card">
+        <div class="video-wrapper">
+          <video id="video" controls autoplay></video>
+        </div>
+
+        <!-- Toolbar with Audio Language Selector -->
+        <div class="player-toolbar">
+          <div class="now-playing-info">
+            <h2 id="npName">Select a channel to start streaming</h2>
+            <p id="npUrl">Built-in CORS & Stream Proxy active</p>
+          </div>
+
+          <!-- Real-Time Audio Language Selector -->
+          <div class="audio-controls">
+            <label for="audioTrackSelect">🔊 Audio Language:</label>
+            <select id="audioTrackSelect" onchange="onAudioTrackChange()">
+              <option value="-1">Default Audio</option>
+            </select>
+          </div>
+
+          <div id="statusBadge" class="status-badge">STANDBY</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let hls = null;
+    let allChannels = [];
+    let currentTab = 'telugu';
+    let currentActiveUrl = '';
+
+    const video = document.getElementById('video');
+    const badge = document.getElementById('statusBadge');
+    const npName = document.getElementById('npName');
+    const npUrl = document.getElementById('npUrl');
+    const listEl = document.getElementById('channelList');
+    const playlistSel = document.getElementById('playlistSelect');
+    const langFilter = document.getElementById('langFilter');
+    const catFilter = document.getElementById('catFilter');
+    const searchInput = document.getElementById('searchInput');
+    const countText = document.getElementById('channelCountText');
+    const countryContainer = document.getElementById('countrySelectContainer');
+    const audioTrackSelect = document.getElementById('audioTrackSelect');
+
+    async function init() {
+      // Load playlists for the "All Countries" tab
+      try {
+        const playlists = await (await fetch('/api/playlists')).json();
+        playlistSel.innerHTML = '';
+        playlists.forEach(pl => {
+          const opt = document.createElement('option');
+          opt.value = pl;
+          opt.textContent = pl.replace('.m3u', '').toUpperCase() + ' (' + pl + ')';
+          if (pl === 'in.m3u') opt.selected = true;
+          playlistSel.appendChild(opt);
+        });
+      } catch (e) {
+        console.error('Failed to load playlists:', e);
+      }
+
+      // Load languages
+      try {
+        const langs = await (await fetch('/api/languages')).json();
+        const popular = ['tel', 'hin', 'tam', 'kan', 'mal', 'eng'];
+        const popularLangs = popular.map(c => langs.find(l => l.code === c)).filter(Boolean);
+        const rest = langs.filter(l => !popular.includes(l.code));
+
+        if (popularLangs.length) {
+          const grp = document.createElement('optgroup');
+          grp.label = '★ Popular';
+          popularLangs.forEach(l => {
+            const opt = document.createElement('option');
+            opt.value = l.code;
+            opt.textContent = l.name;
+            grp.appendChild(opt);
+          });
+          langFilter.appendChild(grp);
+        }
+        const grp2 = document.createElement('optgroup');
+        grp2.label = 'All Languages';
+        rest.forEach(l => {
+          const opt = document.createElement('option');
+          opt.value = l.code;
+          opt.textContent = l.name;
+          grp2.appendChild(opt);
+        });
+        langFilter.appendChild(grp2);
+      } catch (e) {}
+
+      // Load categories
+      try {
+        const cats = await (await fetch('/api/categories')).json();
+        cats.forEach(c => {
+          const opt = document.createElement('option');
+          const id = c.id || c;
+          opt.value = id;
+          opt.textContent = id.charAt(0).toUpperCase() + id.slice(1);
+          catFilter.appendChild(opt);
+        });
+      } catch (e) {}
+
+      // Default to curated Telugu tab
+      selectTab('telugu');
+    }
+
+    function selectTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+
+      if (tab === 'telugu') {
+        document.getElementById('tabTelugu').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadCurated('telugu');
+      } else if (tab === 'wildlife') {
+        document.getElementById('tabWildlife').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadCurated('wildlife');
+      } else if (tab === 'kids') {
+        document.getElementById('tabKids').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadCurated('kids');
+      } else if (tab === 'india') {
+        document.getElementById('tabIndia').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadPlaylist('in.m3u');
+      } else if (tab === 'all') {
+        document.getElementById('tabAll').classList.add('active');
+        countryContainer.style.display = 'block';
+        loadPlaylist(playlistSel.value || 'us.m3u');
+      }
+    }
+
+    function reloadCurrentTab() {
+      selectTab(currentTab);
+    }
+
+    function onPlaylistChange() {
+      if (currentTab === 'all') {
+        loadPlaylist(playlistSel.value);
+      }
+    }
+
+    async function loadCurated(type) {
+      listEl.innerHTML = '<div class="loading"><span class="spinner"></span> Loading channels...</div>';
+      try {
+        const channels = await (await fetch(`/api/curated?type=${type}`)).json();
+        allChannels = channels;
+        searchInput.value = '';
+        filterChannels();
+        if (channels.length > 0) {
+          selectChannel(channels[0]);
+        }
+      } catch (e) {
+        listEl.innerHTML = `<div class="empty-state">Failed to load channels: ${e.message}</div>`;
+      }
+    }
+
+    async function loadPlaylist(playlist) {
+      listEl.innerHTML = '<div class="loading"><span class="spinner"></span> Loading playlist...</div>';
+      try {
+        const channels = await (await fetch(`/api/channels?playlist=${encodeURIComponent(playlist)}`)).json();
+        if (channels.error) throw new Error(channels.error);
+        allChannels = channels;
+        filterChannels();
+      } catch (e) {
+        listEl.innerHTML = `<div class="empty-state">Failed to load: ${e.message}</div>`;
+      }
+    }
+
+    function filterChannels() {
+      const q = searchInput.value.toLowerCase().trim();
+      const lang = langFilter.value;
+      const cat = catFilter.value;
+
+      let filtered = allChannels.filter(c => {
+        if (q && !c.name.toLowerCase().includes(q) && !(c.tvgId && c.tvgId.toLowerCase().includes(q))) {
+          return false;
+        }
+        if (lang && (!c.languages || !c.languages.some(l => l.code === lang))) {
+          return false;
+        }
+        if (cat && (!c.categories || !c.categories.includes(cat))) {
+          return false;
+        }
+        return true;
+      });
+
+      countText.textContent = `${filtered.length} channels`;
+      renderList(filtered);
+    }
+
+    function renderList(channels) {
+      listEl.innerHTML = '';
+      if (!channels.length) {
+        listEl.innerHTML = '<div class="empty-state">No matching channels found.</div>';
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      channels.forEach(ch => {
+        const li = document.createElement('li');
+        li.className = 'channel-item' + (ch.url === currentActiveUrl ? ' active' : '');
+        li.onclick = () => selectChannel(ch);
+
+        const title = document.createElement('div');
+        title.className = 'channel-title';
+        title.textContent = ch.name;
+        li.appendChild(title);
+
+        const meta = document.createElement('div');
+        meta.className = 'channel-meta';
+
+        if (ch.name.includes('[Live]')) {
+          const liveTag = document.createElement('span');
+          liveTag.className = 'tag tag-live';
+          liveTag.textContent = '● LIVE';
+          meta.appendChild(liveTag);
+        }
+
+        if (ch.languages && ch.languages.length) {
+          ch.languages.forEach(l => {
+            const t = document.createElement('span');
+            t.className = 'tag tag-lang';
+            t.textContent = l.name;
+            meta.appendChild(t);
+          });
+        }
+        if (ch.categories && ch.categories.length) {
+          ch.categories.forEach(c => {
+            const t = document.createElement('span');
+            t.className = 'tag tag-cat';
+            t.textContent = c;
+            meta.appendChild(t);
+          });
+        }
+
+        li.appendChild(meta);
+        frag.appendChild(li);
+      });
+      listEl.appendChild(frag);
+    }
+
+    function selectChannel(ch) {
+      currentActiveUrl = ch.url;
+      npName.textContent = ch.name;
+      npUrl.textContent = ch.url;
+      document.getElementById('customUrl').value = ch.url;
+
+      listEl.querySelectorAll('.channel-item').forEach(item => {
+        const titleEl = item.querySelector('.channel-title');
+        if (titleEl && titleEl.textContent === ch.name) {
+          item.classList.add('active');
+        } else {
+          item.classList.remove('active');
+        }
+      });
+
+      playStream(ch.url);
+    }
+
+    function playCustom() {
+      const url = document.getElementById('customUrl').value.trim();
+      if (!url) return;
+      currentActiveUrl = url;
+      npName.textContent = 'Custom Stream';
+      npUrl.textContent = url;
+      playStream(url);
+    }
+
+    // Audio Track Switcher
+    function updateAudioTracks() {
+      audioTrackSelect.innerHTML = '';
+      if (!hls || !hls.audioTracks || hls.audioTracks.length === 0) {
+        audioTrackSelect.innerHTML = '<option value="-1">Default Audio (1 Track)</option>';
+        audioTrackSelect.disabled = true;
+        return;
+      }
+
+      audioTrackSelect.disabled = false;
+      hls.audioTracks.forEach((track, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        const trackName = track.name || track.lang || `Track ${idx + 1}`;
+        opt.textContent = `${trackName} (${track.lang || 'audio'})`;
+        if (idx === hls.audioTrack) {
+          opt.selected = true;
+        }
+        audioTrackSelect.appendChild(opt);
+      });
+    }
+
+    function onAudioTrackChange() {
+      if (!hls) return;
+      const idx = parseInt(audioTrackSelect.value);
+      if (idx >= 0 && idx < hls.audioTracks.length) {
+        hls.audioTrack = idx;
+        console.log('Switched audio track to:', hls.audioTracks[idx]);
+      }
+    }
+
+    function playStream(rawUrl) {
+      badge.textContent = 'CONNECTING...';
+      badge.className = 'status-badge connecting';
+      audioTrackSelect.innerHTML = '<option value="-1">Detecting audio...</option>';
+      audioTrackSelect.disabled = true;
+
+      const proxyUrl = `/proxy?url=${encodeURIComponent(rawUrl)}`;
+
+      if (Hls.isSupported()) {
+        if (hls) {
+          hls.destroy();
+        }
+        hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          backBufferLength: 60
+        });
+
+        hls.loadSource(proxyUrl);
+        hls.attachMedia(video);
+
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          badge.textContent = '● LIVE';
+          badge.className = 'status-badge live';
+          video.play().catch(e => console.log('Autoplay deferred:', e));
+          updateAudioTracks();
+        });
+
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+          updateAudioTracks();
+        });
+
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            console.error('HLS fatal error:', data);
+            switch (data.type) {
+              case Hls.ErrorTypes.NETWORK_ERROR:
+                badge.textContent = '✕ NETWORK / OFFLINE';
+                badge.className = 'status-badge error';
+                break;
+              case Hls.ErrorTypes.MEDIA_ERROR:
+                badge.textContent = 'RECOVERING...';
+                hls.recoverMediaError();
+                break;
+              default:
+                badge.textContent = '✕ STREAM ERROR';
+                badge.className = 'status-badge error';
+                hls.destroy();
+                break;
+            }
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = proxyUrl;
+        video.addEventListener('loadedmetadata', () => {
+          badge.textContent = '● LIVE';
+          badge.className = 'status-badge live';
+          video.play();
+        });
+      } else {
+        badge.textContent = 'HLS NOT SUPPORTED';
+        badge.className = 'status-badge error';
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
