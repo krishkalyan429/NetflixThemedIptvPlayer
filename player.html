@@ -127,6 +127,13 @@
     #netflixTheater:not(.theater-active) {
       cursor: none;
     }
+    #netflixTheater.theater-pseudo-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100dvh !important;
+      z-index: 9999 !important;
+    }
 
     /* Custom Range Input */
     input[type="range"].vol-slider {
@@ -1841,9 +1848,13 @@
       } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
         document.webkitExitFullscreen();
       }
+      if (screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch (e) {}
+      }
       clearTimeout(theaterIdleTimer);
       const theater = document.getElementById('netflixTheater');
       const video = document.getElementById('theaterVideo');
+      theater.classList.remove('theater-pseudo-fullscreen');
       theater.classList.add('hidden');
       theater.classList.remove('flex');
       video.pause();
@@ -2001,12 +2012,41 @@
       } catch (e) {}
     }
 
-    function toggleTheaterFullscreen() {
+    async function toggleTheaterFullscreen() {
       const theater = document.getElementById('netflixTheater');
-      if (!document.fullscreenElement) {
-        theater.requestFullscreen().catch(() => {});
+      const video = document.getElementById('theaterVideo');
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+
+      if (!fsEl && !theater.classList.contains('theater-pseudo-fullscreen')) {
+        const reqFs = theater.requestFullscreen || theater.webkitRequestFullscreen;
+        if (reqFs) {
+          try {
+            await reqFs.call(theater);
+            if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(() => {});
+            }
+            return;
+          } catch (e) {
+            // Fall through to iOS / video / pseudo-fullscreen
+          }
+        }
+        if (video && typeof video.webkitEnterFullscreen === 'function') {
+          try {
+            video.webkitEnterFullscreen();
+            return;
+          } catch (e) {}
+        }
+        theater.classList.add('theater-pseudo-fullscreen');
       } else {
-        document.exitFullscreen().catch(() => {});
+        theater.classList.remove('theater-pseudo-fullscreen');
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+        if (screen.orientation && screen.orientation.unlock) {
+          try { screen.orientation.unlock(); } catch (e) {}
+        }
       }
     }
 
