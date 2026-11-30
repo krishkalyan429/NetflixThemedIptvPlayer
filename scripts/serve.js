@@ -2,6 +2,8 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
+const dns = require('dns');
+const net = require('net');
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -356,6 +358,210 @@ feedsData.forEach(f => {
 channelsData.forEach(c => { channelMap[c.id] = c; });
 languagesData.forEach(l => { langMap[l.code] = l.name; });
 
+const httpAgent = new http.Agent({ keepAlive: true, maxSockets: 64 });
+const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64 });
+
+// =========================================================
+// EPG (Electronic Program Guide) Cache & XMLTV Parser
+// =========================================================
+const EPG_SOURCES = [
+  'https://www.open-epg.com/files/india2.xml',
+  'https://www.open-epg.com/files/india1.xml'
+];
+const EPG_CACHE_TTL_MS = 30 * 60 * 1000;
+let epgProgramsByChannel = new Map(); // normKey -> [{ startMs, stopMs, title, desc }]
+let epgLastFetch = 0;
+let epgFetchPromise = null;
+
+function normalizeEpgKey(str) {
+  return (str || '')
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+    .replace(/@[a-z0-9]+/gi, '')
+    .replace(/\.(in|us|uk|ca|gb|au)$/i, '')
+    .replace(/\b(hd|sd|fhd|uhd|4k|live|tv)\b/gi, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function parseXmltvDate(str) {
+  // Format: YYYYMMDDHHmmss +0000
+  const m = (str || '').match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-]\d{4})?/);
+  if (!m) return 0;
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`;
+  const tz = m[7] ? `${m[7].slice(0, 3)}:${m[7].slice(3)}` : 'Z';
+  const ms = Date.parse(iso + tz);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function decodeXmlEntities(str) {
+  return (str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function fetchTextUrl(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { agent: httpsAgent, headers: { 'User-Agent': 'Mozilla/5.0' } }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        fetchTextUrl(new URL(res.headers.location, url).href).then(resolve, reject);
+        return;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      const chunks = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    });
+    req.setTimeout(15000, () => req.destroy(new Error('EPG timeout')));
+    req.on('error', reject);
+  });
+}
+
+async function refreshEpgCache() {
+  if (epgFetchPromise) return epgFetchPromise;
+  epgFetchPromise = (async () => {
+    const nextMap = new Map();
+    const now = Date.now();
+    const minWindow = now - 6 * 3600 * 1000;
+    const maxWindow = now + 24 * 3600 * 1000;
+
+    for (const url of EPG_SOURCES) {
+      try {
+        const xml = await fetchTextUrl(url);
+        const progRegex = /<programme\s+start="([^"]+)"\s+stop="([^"]+)"\s+channel="([^"]+)"[^>]*>([\s\S]*?)<\/programme>/g;
+        let match;
+        while ((match = progRegex.exec(xml)) !== null) {
+          const startMs = parseXmltvDate(match[1]);
+          const stopMs = parseXmltvDate(match[2]);
+          if (!startMs || !stopMs || stopMs < minWindow || startMs > maxWindow) continue;
+
+          const chId = decodeXmlEntities(match[3]);
+          const inner = match[4];
+          const titleMatch = inner.match(/<title[^>]*>([\s\S]*?)<\/title>/);
+          if (!titleMatch) continue;
+          const title = decodeXmlEntities(titleMatch[1]).trim();
+          const descMatch = inner.match(/<desc[^>]*>([\s\S]*?)<\/desc>/);
+          const desc = descMatch ? decodeXmlEntities(descMatch[1]).trim() : '';
+
+          const keys = new Set([
+            normalizeEpgKey(chId),
+            chId.toLowerCase().replace(/[^a-z0-9]/g, '')
+          ]);
+          for (const k of keys) {
+            if (!k) continue;
+            if (!nextMap.has(k)) nextMap.set(k, []);
+            nextMap.get(k).push({ startMs, stopMs, title, desc });
+          }
+        }
+      } catch (e) {
+        console.warn('EPG fetch warning:', url, e.message);
+      }
+    }
+
+    for (const [, list] of nextMap) {
+      list.sort((a, b) => a.startMs - b.startMs);
+    }
+    if (nextMap.size > 0) {
+      epgProgramsByChannel = nextMap;
+      epgLastFetch = Date.now();
+      console.log(`Loaded EPG schedules for ${nextMap.size} channel keys`);
+    }
+  })().finally(() => {
+    epgFetchPromise = null;
+  });
+  return epgFetchPromise;
+}
+
+function getNowPlayingSnapshot() {
+  const now = Date.now();
+  const snapshot = {};
+  for (const [key, list] of epgProgramsByChannel.entries()) {
+    const idx = list.findIndex(p => p.startMs <= now && p.stopMs > now);
+    if (idx !== -1) {
+      const cur = list[idx];
+      const next = list[idx + 1];
+      const durationMin = Math.max(1, Math.round((cur.stopMs - cur.startMs) / 60000));
+      const elapsedMin = Math.max(0, Math.round((now - cur.startMs) / 60000));
+      const progressPct = Math.min(100, Math.max(0, Math.round(((now - cur.startMs) / (cur.stopMs - cur.startMs)) * 100)));
+      snapshot[key] = {
+        title: cur.title,
+        desc: cur.desc,
+        startMs: cur.startMs,
+        stopMs: cur.stopMs,
+        durationMin,
+        elapsedMin,
+        progressPct,
+        nextTitle: next ? next.title : null,
+        nextStartMs: next ? next.startMs : null
+      };
+    }
+  }
+  return snapshot;
+}
+
+function getUpcomingGuideSnapshot(hours = 6) {
+  const now = Date.now();
+  const endWindow = now + hours * 3600 * 1000;
+  const guide = {};
+  for (const [key, list] of epgProgramsByChannel.entries()) {
+    const items = list.filter(p => p.stopMs > now && p.startMs <= endWindow).slice(0, 6);
+    if (items.length) {
+      guide[key] = items.map(p => ({
+        title: p.title,
+        desc: p.desc,
+        startMs: p.startMs,
+        stopMs: p.stopMs,
+        durationMin: Math.max(1, Math.round((p.stopMs - p.startMs) / 60000)),
+        isNow: p.startMs <= now && p.stopMs > now,
+        progressPct: p.startMs <= now && p.stopMs > now
+          ? Math.min(100, Math.max(0, Math.round(((now - p.startMs) / (p.stopMs - p.startMs)) * 100)))
+          : 0
+      }));
+    }
+  }
+  return guide;
+}
+
+// Pre-warm EPG cache in background on startup
+refreshEpgCache().catch(() => {});
+
+const ALLOW_PRIVATE_PROXY = process.env.ALLOW_PRIVATE_PROXY === 'true';
+const proxyRateMap = new Map();
+
+function isPrivateOrLocalIp(ip) {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const parts = ip.split('.').map(Number);
+    if (parts[0] === 10 || parts[0] === 127 || parts[0] === 0) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] >= 224) return true;
+    return false;
+  }
+  const lower = ip.toLowerCase();
+  return lower === '::1' || lower === '::' || lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80');
+}
+
+function checkProxyRateLimit(req) {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  const now = Date.now();
+  let entry = proxyRateMap.get(ip);
+  if (!entry || now - entry.windowStart > 10000) {
+    entry = { windowStart: now, count: 1 };
+    proxyRateMap.set(ip, entry);
+    if (proxyRateMap.size > 1000) proxyRateMap.clear();
+    return true;
+  }
+  entry.count++;
+  return entry.count <= 250;
+}
+
 // Streaming CORS Proxy
 function proxyRequest(targetUrl, req, res, redirectCount = 0) {
   if (redirectCount > 6) {
@@ -367,15 +573,41 @@ function proxyRequest(targetUrl, req, res, redirectCount = 0) {
   let parsed;
   try {
     parsed = new URL(targetUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Unsupported protocol');
+    }
   } catch (e) {
     res.writeHead(400, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
     res.end('Invalid URL: ' + targetUrl);
     return;
   }
 
+  if (!ALLOW_PRIVATE_PROXY) {
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host.endsWith('.local') || (net.isIP(host) && isPrivateOrLocalIp(host))) {
+      res.writeHead(403, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+      res.end('Blocked private/local proxy target');
+      return;
+    }
+    dns.lookup(host, (dnsErr, address) => {
+      if (!dnsErr && address && isPrivateOrLocalIp(address)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+        res.end('Blocked private/local proxy target');
+        return;
+      }
+      executeProxyRequest(parsed, targetUrl, req, res, redirectCount);
+    });
+    return;
+  }
+  executeProxyRequest(parsed, targetUrl, req, res, redirectCount);
+}
+
+function executeProxyRequest(parsed, targetUrl, req, res, redirectCount) {
+
   const client = parsed.protocol === 'https:' ? https : http;
   const options = {
     method: 'GET',
+    agent: parsed.protocol === 'https:' ? httpsAgent : httpAgent,
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': '*/*',
@@ -484,7 +716,10 @@ function parseAndEnrichPlaylist(filepath) {
       let group = '';
       const groupMatch = line.match(/group-title="([^"]+)"/);
       if (groupMatch) group = groupMatch[1];
-      currentInfo = { name, tvgId, group };
+      let logo = '';
+      const logoMatch = line.match(/tvg-logo="([^"]+)"/);
+      if (logoMatch) logo = logoMatch[1];
+      currentInfo = { name, tvgId, group, logo };
     } else if (line && !line.startsWith('#') && currentInfo) {
       const tvgId = currentInfo.tvgId;
       let languages = [];
@@ -506,6 +741,7 @@ function parseAndEnrichPlaylist(filepath) {
         name: currentInfo.name,
         tvgId,
         group: currentInfo.group,
+        logo: currentInfo.logo || '',
         url: line,
         languages,
         categories
@@ -548,6 +784,11 @@ const server = http.createServer((req, res) => {
 
   // Stream Proxy Endpoint: /proxy?url=...
   if (reqPath === '/proxy') {
+    if (!checkProxyRateLimit(req)) {
+      res.writeHead(429, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
+      res.end('Rate limit exceeded');
+      return;
+    }
     const targetUrl = urlObj.searchParams.get('url');
     if (!targetUrl) {
       res.writeHead(400, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' });
@@ -600,10 +841,32 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  // API: EPG Now Playing snapshot for all channels
+  if (reqPath === '/api/epg/now') {
+    if (Date.now() - epgLastFetch > EPG_CACHE_TTL_MS) {
+      refreshEpgCache().catch(() => {});
+    }
+    const snapshot = getNowPlayingSnapshot();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(snapshot));
+    return;
+  }
+
+  // API: EPG Upcoming TV Guide (next 6 hours)
+  if (reqPath === '/api/epg/guide') {
+    if (Date.now() - epgLastFetch > EPG_CACHE_TTL_MS) {
+      refreshEpgCache().catch(() => {});
+    }
+    const guide = getUpcomingGuideSnapshot(6);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(guide));
+    return;
+  }
+
   // API: list playlists
   if (reqPath === '/api/playlists') {
     const streamsDir = path.join(__dirname, '..', 'streams');
-    const files = fs.readdirSync(streamsDir).filter(f => f.endsWith('.m3u')).sort();
+    const files = fs.existsSync(streamsDir) ? fs.readdirSync(streamsDir).filter(f => f.endsWith('.m3u')).sort() : [];
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify(files));
     return;
@@ -611,7 +874,7 @@ const server = http.createServer((req, res) => {
 
   // API: get enriched channels from a playlist
   if (reqPath === '/api/channels') {
-    const playlist = urlObj.searchParams.get('playlist') || 'in.m3u';
+    const playlist = path.basename(urlObj.searchParams.get('playlist') || 'in.m3u');
     const filepath = path.join(__dirname, '..', 'streams', playlist);
     if (!fs.existsSync(filepath)) {
       res.writeHead(404, { 'Content-Type': 'application/json' });

@@ -4,8 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NETFLIX IPTV | Stream Live TV, Movies & Sports</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <link rel="apple-touch-icon" href="/assets/icon.svg">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0B0B0F">
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="/assets/hls.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -96,10 +102,20 @@
     .stream-card {
       transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s ease, border-color 0.25s ease;
     }
-    .stream-card:hover {
+    .stream-card:hover,
+    .stream-card:focus-visible,
+    .stream-card:focus {
       transform: translateY(-6px) scale(1.04);
-      box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(229, 9, 20, 0.65);
+      box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.85), 0 0 0 2px #ffffff, 0 0 0 5px rgba(229, 9, 20, 0.85);
+      outline: none;
       z-index: 30;
+    }
+    button:focus-visible,
+    a:focus-visible,
+    select:focus-visible {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(229, 9, 20, 0.8);
     }
 
     /* Theater Auto-Hide Controls */
@@ -406,6 +422,17 @@
           South India's premier entertainment channel featuring blockbuster movies, hit serials, musical reality shows, and 24/7 non-stop family entertainment.
         </p>
 
+        <!-- Now Playing EPG Bar -->
+        <div id="heroProgramBar" class="hidden flex-col gap-1.5 max-w-md bg-black/45 border border-white/15 rounded-xl px-3.5 py-2.5 backdrop-blur-md">
+          <div class="flex items-center justify-between gap-3 text-xs">
+            <span id="heroProgramTitle" class="font-bold text-white truncate">Now Playing</span>
+            <span id="heroProgramTime" class="text-[11px] font-semibold text-neutral-300 shrink-0"></span>
+          </div>
+          <div class="w-full h-1 bg-white/20 rounded-full overflow-hidden">
+            <div id="heroProgramProgress" class="h-full bg-brand-red transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
         <!-- Action Buttons -->
         <div class="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1 sm:pt-2">
           <button onclick="playHeroInTheater()" class="flex items-center gap-2 bg-white hover:bg-neutral-200 text-black font-extrabold text-sm sm:text-base px-5 sm:px-8 py-2.5 sm:py-3.5 rounded-xl shadow-xl transition-all hover:scale-105 active:scale-95">
@@ -470,6 +497,12 @@
       <button onclick="filterByPill('religious', this)" class="cat-pill shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold bg-brand-card/90 hover:bg-white/15 border border-white/10 text-neutral-300 backdrop-blur-md transition-all">
         🛕 Devotional
       </button>
+      <button onclick="openTvGuideModal()" class="shrink-0 flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-sm font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white backdrop-blur-md transition-all">
+        <span>📺 TV Guide</span>
+      </button>
+      <select id="countryPlaylistSelect" onchange="loadCountryPlaylist(this.value)" class="shrink-0 bg-brand-card/90 hover:bg-white/15 border border-white/15 text-neutral-200 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-full outline-none cursor-pointer backdrop-blur-md" title="Browse All Countries & Playlists">
+        <option value="" class="bg-neutral-900">🌍 All Countries / Playlists</option>
+      </select>
     </div>
   </div>
 
@@ -620,6 +653,19 @@
       <video id="theaterVideo" class="w-full h-full object-contain transition-all duration-300" playsinline autoplay></video>
     </div>
 
+    <!-- TV-Style Channel Zap OSD Banner -->
+    <div id="theaterOsdBanner" class="pointer-events-none opacity-0 translate-y-2 transition-all duration-300 absolute bottom-28 left-4 sm:left-8 right-4 sm:right-auto sm:max-w-md z-35 bg-[#111118]/90 border border-white/15 rounded-2xl p-3.5 sm:p-4 backdrop-blur-xl shadow-2xl">
+      <div class="flex items-center justify-between gap-2 mb-1">
+        <span id="osdChannelName" class="text-sm sm:text-base font-black text-white truncate">Channel</span>
+        <span class="bg-brand-red text-white text-[10px] font-extrabold px-2 py-0.5 rounded uppercase tracking-wider shrink-0">LIVE</span>
+      </div>
+      <p id="osdNowPlaying" class="text-xs font-semibold text-red-200 truncate">Now Playing</p>
+      <div class="w-full h-1 bg-white/20 rounded-full overflow-hidden my-2">
+        <div id="osdProgressFill" class="h-full bg-brand-red transition-all duration-500" style="width: 100%"></div>
+      </div>
+      <p id="osdNextPlaying" class="text-[11px] text-neutral-400 truncate"></p>
+    </div>
+
     <!-- Buffering / Stream Status Center Spinner -->
     <div id="theaterStatusOverlay" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 z-30 hidden">
       <div class="w-12 h-12 border-4 border-white/15 border-t-brand-red rounded-full animate-spin"></div>
@@ -701,9 +747,17 @@
         </button>
       </div>
 
-      <!-- Red Live Progress Line -->
+      <!-- Program Info + Live Progress Line -->
+      <div id="theaterProgramBar" class="hidden flex items-center justify-between gap-3 text-[11px] sm:text-xs text-neutral-200 px-0.5">
+        <div class="flex items-center gap-2 truncate">
+          <span class="text-brand-red font-extrabold uppercase tracking-wider shrink-0">On Now:</span>
+          <span id="theaterProgramTitle" class="font-bold text-white truncate"></span>
+          <span id="theaterProgramDuration" class="text-neutral-300 font-medium shrink-0"></span>
+        </div>
+        <span id="theaterProgramNext" class="hidden sm:inline text-neutral-400 truncate max-w-[260px]"></span>
+      </div>
       <div class="w-full h-1 bg-white/25 rounded-full overflow-hidden">
-        <div class="h-full w-full bg-brand-red shadow-[0_0_12px_rgba(229,9,20,0.9)]"></div>
+        <div id="theaterEpgProgressFill" class="h-full w-full bg-brand-red shadow-[0_0_12px_rgba(229,9,20,0.9)] transition-all duration-500"></div>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
@@ -807,6 +861,25 @@
       </div>
     </div>
   </div>
+  <!-- =========================================================
+       TV GUIDE ("WHAT'S ON") MODAL
+       ========================================================= -->
+  <div id="tvGuideModal" class="fixed inset-0 bg-black/85 backdrop-blur-md z-[1100] hidden items-center justify-center p-3 sm:p-6">
+    <div class="w-full max-w-4xl max-h-[85vh] bg-[#14141C] border border-white/15 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="text-lg sm:text-xl font-extrabold text-white">📺 Live TV Guide</h3>
+          <p class="text-xs text-neutral-400">Current & upcoming shows for the next 6 hours</p>
+        </div>
+        <button onclick="closeTvGuideModal()" class="text-neutral-400 hover:text-white text-xl font-bold px-2">✕</button>
+      </div>
+      <div class="p-3 sm:px-5 border-b border-white/10">
+        <input type="text" id="tvGuideSearch" oninput="renderTvGuideList(this.value)" placeholder="Filter channels or programs..." class="w-full bg-black/40 border border-white/15 focus:border-brand-red rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-neutral-500 outline-none" />
+      </div>
+      <div id="tvGuideList" class="flex-1 overflow-y-auto p-3 sm:p-5 flex flex-col gap-3"></div>
+    </div>
+  </div>
+
   <!-- =========================================================
        MOBILE BOTTOM NAVIGATION BAR
        ========================================================= -->
@@ -1134,7 +1207,115 @@
       });
     }
 
+    let epgNowMap = {};
+
+    function normalizeEpgClientKey(str) {
+      return (str || '')
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+        .replace(/@[a-z0-9]+/gi, '')
+        .replace(/\.(in|us|uk|ca|gb|au)$/i, '')
+        .replace(/\b(hd|sd|fhd|uhd|4k|live|tv)\b/gi, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    function formatEpgTime(ms) {
+      if (!ms) return '';
+      return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function getChannelEpg(channel) {
+      if (!channel || !epgNowMap) return null;
+      const candidates = [
+        channel.tvgId ? channel.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
+        normalizeEpgClientKey(channel.tvgId || ''),
+        normalizeEpgClientKey(channel.name || ''),
+        (channel.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      ].filter(Boolean);
+
+      for (const k of candidates) {
+        if (epgNowMap[k]) return epgNowMap[k];
+      }
+      return null;
+    }
+
+    async function loadEpgData() {
+      try {
+        const res = await fetch('/api/epg/now');
+        if (!res.ok) return;
+        epgNowMap = await res.json();
+        if (heroChannel) updateHeroEpgDisplay(heroChannel);
+        if (currentChannel) updateTheaterEpgDisplay(currentChannel);
+        if (teluguList.length) {
+          renderTrack('track-telugu', teluguList);
+          renderTrack('track-wildlife', wildlifeList);
+          renderTrack('track-kids', kidsList);
+          renderTrack('track-movies', moviesList);
+          const newsList = teluguList.filter(c =>
+            (c.categories && c.categories.includes('news')) ||
+            (c.name || '').toLowerCase().includes('news')
+          );
+          renderTrack('track-news', newsList);
+        }
+      } catch (e) {}
+    }
+
+    function updateHeroEpgDisplay(channel) {
+      const bar = document.getElementById('heroProgramBar');
+      const titleEl = document.getElementById('heroProgramTitle');
+      const timeEl = document.getElementById('heroProgramTime');
+      const progEl = document.getElementById('heroProgramProgress');
+      if (!bar) return;
+
+      const epg = getChannelEpg(channel);
+      if (!epg) {
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+        return;
+      }
+      titleEl.textContent = `▶ ${epg.title}`;
+      timeEl.textContent = `${formatEpgTime(epg.startMs)} – ${formatEpgTime(epg.stopMs)} (${epg.durationMin}m)`;
+      progEl.style.width = `${epg.progressPct}%`;
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+    }
+
+    function updateTheaterEpgDisplay(channel) {
+      const bar = document.getElementById('theaterProgramBar');
+      const titleEl = document.getElementById('theaterProgramTitle');
+      const durEl = document.getElementById('theaterProgramDuration');
+      const nextEl = document.getElementById('theaterProgramNext');
+      const fillEl = document.getElementById('theaterEpgProgressFill');
+      if (!bar) return;
+
+      const epg = getChannelEpg(channel);
+      if (!epg) {
+        bar.classList.add('hidden');
+        if (fillEl) fillEl.style.width = '100%';
+        return;
+      }
+      titleEl.textContent = epg.title;
+      durEl.textContent = `• ${formatEpgTime(epg.startMs)}–${formatEpgTime(epg.stopMs)} (${epg.elapsedMin}m / ${epg.durationMin}m)`;
+      nextEl.textContent = epg.nextTitle ? `Next: ${epg.nextTitle} (${formatEpgTime(epg.nextStartMs)})` : '';
+      if (fillEl) fillEl.style.width = `${Math.max(4, epg.progressPct)}%`;
+      bar.classList.remove('hidden');
+    }
+
     async function loadAllChannels() {
+      loadEpgData();
+      setInterval(loadEpgData, 60000);
+      populateCountryPlaylists();
+      try {
+        const savedCustom = JSON.parse(localStorage.getItem('netflix_iptv_custom_streams') || '[]');
+        if (Array.isArray(savedCustom) && savedCustom.length) {
+          customList = savedCustom;
+          const row = document.getElementById('row-custom');
+          const countBadge = document.getElementById('customRowCount');
+          if (row) row.classList.remove('hidden');
+          if (countBadge) countBadge.textContent = customList.length;
+          renderTrack('track-custom', customList);
+        }
+      } catch (e) {}
       try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 1500);
@@ -1455,6 +1636,13 @@
       const isFav = favorites.includes(ch.url);
       const cleanName = ch.name.replace(/\(.*?\)|\[.*?\]/g, '').trim();
       const health = streamHealthMap[ch.url];
+      const epg = getChannelEpg(ch);
+      const epgSubline = epg
+        ? `▶ ${epg.title} · ${epg.durationMin}m`
+        : art.tag;
+      const epgProgressHtml = epg
+        ? `<div class="absolute bottom-0 inset-x-0 h-0.5 bg-white/20"><div class="h-full bg-brand-red" style="width:${epg.progressPct}%"></div></div>`
+        : '';
 
       let healthBadgeHtml = '';
       if (health === 'online') {
@@ -1466,11 +1654,34 @@
       }
 
       const card = document.createElement('div');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('role', 'button');
+      card.setAttribute('aria-label', cleanName);
       card.className = `stream-card group relative ${isGrid ? 'w-full h-28 sm:h-40' : 'shrink-0 w-44 sm:w-60 md:w-64 h-28 sm:h-40'} rounded-xl overflow-hidden bg-brand-card border border-white/10 cursor-pointer ${health === 'offline' ? 'opacity-65' : ''}`;
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          playInTheater(ch);
+        }
+      });
+
+      const initials = cleanName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(w => w[0].toUpperCase())
+        .join('') || 'TV';
+      const centerLogoHtml = ch.logo
+        ? `<img src="${ch.logo}" alt="${cleanName}" loading="lazy" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" class="max-h-12 sm:max-h-16 max-w-[72%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.85)] transition-transform duration-300 group-hover:scale-110" />
+           <div style="display:none" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/10 border border-white/15 items-center justify-center text-base sm:text-lg font-black tracking-wider text-white shadow-inner">${initials}</div>`
+        : `<div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-base sm:text-lg font-black tracking-wider text-white shadow-inner transition-transform duration-300 group-hover:scale-110">${initials}</div>`;
 
       card.innerHTML = `
-        <img src="${art.poster}" alt="${cleanName}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1594909122845-11baa439b7bf?w=700&auto=format&fit=crop&q=80'" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-        <div class="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/20"></div>
+        <div class="w-full h-full bg-gradient-to-br from-[#1d1d2b] via-[#12121a] to-[#09090e] flex items-center justify-center pb-5 px-4 relative">
+          <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(229,9,20,0.12),transparent_65%)] pointer-events-none"></div>
+          ${centerLogoHtml}
+        </div>
+        <div class="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/95 via-black/60 to-transparent pointer-events-none"></div>
 
         <!-- Top Badges -->
         <div class="absolute top-2.5 inset-x-2.5 flex items-center justify-between">
@@ -1489,8 +1700,9 @@
         <!-- Bottom Info -->
         <div class="absolute bottom-2.5 inset-x-3 flex flex-col gap-0.5">
           <h4 class="text-sm font-extrabold text-white truncate drop-shadow">${cleanName}</h4>
-          <p class="text-[10px] font-semibold text-neutral-300 uppercase tracking-wider truncate">${art.tag}</p>
+          <p class="text-[10px] font-semibold ${epg ? 'text-red-200' : 'text-neutral-300 uppercase tracking-wider'} truncate">${epgSubline}</p>
         </div>
+        ${epgProgressHtml}
 
         <!-- Hover Quick Play & Favorite Overlay -->
         <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-3 backdrop-blur-[2px]">
@@ -1624,6 +1836,7 @@
       if (synopsisEl) synopsisEl.textContent = synopsis;
 
       updateHeroFavButton();
+      updateHeroEpgDisplay(channel);
 
       const video = document.getElementById('billboardVideo');
       const imgEl = document.getElementById('billboardFallbackImg');
@@ -1710,6 +1923,9 @@
       const statusText = document.getElementById('theaterStatusText');
 
       document.getElementById('billboardVideo').pause();
+      if (billboardHls) {
+        try { billboardHls.stopLoad(); } catch (e) {}
+      }
       document.getElementById('theaterTitle').textContent = channel.name;
       document.getElementById('theaterStatsPill').textContent = `SRC ${currentSourceIndex + 1}/${currentSourceList.length}`;
       theater.classList.remove('hidden');
@@ -1724,6 +1940,8 @@
 
       addToRecent(channel);
       updateTheaterFavBtn();
+      updateTheaterEpgDisplay(channel);
+      showTheaterOsd(channel);
       renderTheaterDrawerList('');
       renderTheaterQuickStrip();
       resetTheaterIdle();
@@ -1740,9 +1958,11 @@
         theaterHls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
-          maxBufferLength: 30,
+          capLevelToPlayerSize: true,
+          maxBufferLength: 15,
+          maxMaxBufferLength: 30,
           liveSyncDurationCount: 3,
-          backBufferLength: 60
+          backBufferLength: 15
         });
 
         theaterHls.loadSource(streamUrl);
@@ -1872,6 +2092,9 @@
       if (theaterHls) {
         theaterHls.destroy();
         theaterHls = null;
+      }
+      if (billboardHls) {
+        try { billboardHls.startLoad(); } catch (e) {}
       }
       document.getElementById('billboardVideo').play().catch(() => {});
     }
@@ -2373,6 +2596,9 @@
 
     function applyImportedChannels(channels) {
       customList = [...channels, ...customList];
+      try {
+        localStorage.setItem('netflix_iptv_custom_streams', JSON.stringify(customList.slice(0, 100)));
+      } catch (e) {}
       const row = document.getElementById('row-custom');
       const countBadge = document.getElementById('customRowCount');
       if (row) row.classList.remove('hidden');
@@ -2380,6 +2606,158 @@
       renderTrack('track-custom', customList);
       closeImportModal();
       playInTheater(channels[0]);
+    }
+
+    let osdTimer = null;
+    function showTheaterOsd(channel) {
+      const osd = document.getElementById('theaterOsdBanner');
+      if (!osd || !channel) return;
+      const cleanTitle = channel.name.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+      const epg = getChannelEpg(channel);
+      document.getElementById('osdChannelName').textContent = cleanTitle;
+      if (epg) {
+        document.getElementById('osdNowPlaying').textContent = `▶ ${epg.title} • ${formatEpgTime(epg.startMs)}–${formatEpgTime(epg.stopMs)} (${epg.elapsedMin}/${epg.durationMin}m)`;
+        document.getElementById('osdProgressFill').style.width = `${Math.max(4, epg.progressPct)}%`;
+        document.getElementById('osdNextPlaying').textContent = epg.nextTitle ? `Up Next: ${epg.nextTitle} (${formatEpgTime(epg.nextStartMs)})` : 'Live Broadcast';
+      } else {
+        document.getElementById('osdNowPlaying').textContent = 'Live Broadcast';
+        document.getElementById('osdProgressFill').style.width = '100%';
+        document.getElementById('osdNextPlaying').textContent = (channel.languages && channel.languages[0] && channel.languages[0].name) || 'IPTV Stream';
+      }
+      osd.classList.remove('opacity-0', 'translate-y-2');
+      osd.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(osdTimer);
+      osdTimer = setTimeout(() => {
+        osd.classList.add('opacity-0', 'translate-y-2');
+        osd.classList.remove('opacity-100', 'translate-y-0');
+      }, 3500);
+    }
+
+    async function populateCountryPlaylists() {
+      const select = document.getElementById('countryPlaylistSelect');
+      if (!select) return;
+      try {
+        const res = await fetch('/api/playlists');
+        if (!res.ok) return;
+        const files = await res.json();
+        const priority = ['in.m3u', 'us.m3u', 'uk.m3u', 'us_pluto.m3u', 'us_plex.m3u', 'us_samsung.m3u', 'ca.m3u', 'au.m3u'];
+        const sorted = [
+          ...priority.filter(p => files.includes(p)),
+          ...files.filter(f => !priority.includes(f))
+        ];
+        sorted.forEach(file => {
+          const opt = document.createElement('option');
+          opt.value = file;
+          opt.className = 'bg-neutral-900';
+          opt.textContent = file.replace('.m3u', '').replace(/_/g, ' ').toUpperCase();
+          select.appendChild(opt);
+        });
+      } catch (e) {}
+    }
+
+    async function loadCountryPlaylist(playlist) {
+      if (!playlist) {
+        clearSearch(false);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/channels?playlist=${encodeURIComponent(playlist)}`);
+        if (!res.ok) return;
+        const channels = await res.json();
+        showGridResults(`Playlist: ${playlist.replace('.m3u', '').toUpperCase()} (${channels.length} Channels)`, channels.slice(0, 120));
+      } catch (e) {}
+    }
+
+    let tvGuideCache = null;
+    async function openTvGuideModal() {
+      const modal = document.getElementById('tvGuideModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      const list = document.getElementById('tvGuideList');
+      list.innerHTML = '<div class="text-sm text-neutral-400 text-center py-8">Loading live TV schedules...</div>';
+      try {
+        const res = await fetch('/api/epg/guide');
+        if (res.ok) tvGuideCache = await res.json();
+      } catch (e) {}
+      renderTvGuideList(document.getElementById('tvGuideSearch').value || '');
+    }
+
+    function closeTvGuideModal() {
+      const modal = document.getElementById('tvGuideModal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderTvGuideList(query = '') {
+      const list = document.getElementById('tvGuideList');
+      if (!list) return;
+      const q = query.toLowerCase().trim();
+      const channels = getAllChannelsFlat();
+      const seen = new Set();
+      const rows = [];
+
+      for (const ch of channels) {
+        const cleanName = ch.name.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+        if (seen.has(cleanName.toLowerCase())) continue;
+        seen.add(cleanName.toLowerCase());
+
+        let items = null;
+        if (tvGuideCache) {
+          const keys = [
+            ch.tvgId ? ch.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
+            normalizeEpgClientKey(ch.tvgId || ''),
+            normalizeEpgClientKey(ch.name || ''),
+            cleanName.toLowerCase().replace(/[^a-z0-9]/g, '')
+          ].filter(Boolean);
+          for (const k of keys) {
+            if (tvGuideCache[k]) { items = tvGuideCache[k]; break; }
+          }
+        }
+        if (!items || !items.length) continue;
+
+        const matchesQuery = !q || cleanName.toLowerCase().includes(q) || items.some(p => p.title.toLowerCase().includes(q));
+        if (!matchesQuery) continue;
+        rows.push({ ch, cleanName, items });
+      }
+
+      if (!rows.length) {
+        list.innerHTML = '<div class="text-sm text-neutral-400 text-center py-8">No matching TV guide schedules found right now.</div>';
+        return;
+      }
+
+      list.innerHTML = '';
+      rows.slice(0, 40).forEach(({ ch, cleanName, items }) => {
+        const card = document.createElement('div');
+        card.className = 'bg-black/40 border border-white/10 rounded-xl p-3.5 flex flex-col gap-2.5';
+        const nowItem = items[0];
+        const upNextHtml = items.slice(1, 4).map(p =>
+          `<div class="flex items-center justify-between gap-2 text-xs text-neutral-300 bg-white/5 rounded-lg px-2.5 py-1.5">
+            <span class="truncate font-medium">${p.title}</span>
+            <span class="text-[11px] text-neutral-400 shrink-0">${formatEpgTime(p.startMs)} (${p.durationMin}m)</span>
+          </div>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-3">
+            <div class="truncate">
+              <h4 class="text-sm font-extrabold text-white truncate">${cleanName}</h4>
+              <p class="text-xs font-semibold text-red-300 truncate">▶ ${nowItem.title} • ${formatEpgTime(nowItem.startMs)}–${formatEpgTime(nowItem.stopMs)} (${nowItem.durationMin}m)</p>
+            </div>
+            <button class="watch-guide-btn shrink-0 bg-brand-red hover:bg-brand-redHover text-white text-xs font-bold px-3.5 py-1.5 rounded-lg">Watch</button>
+          </div>
+          <div class="w-full h-1 bg-white/15 rounded-full overflow-hidden">
+            <div class="h-full bg-brand-red" style="width:${nowItem.progressPct}%"></div>
+          </div>
+          ${upNextHtml ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">${upNextHtml}</div>` : ''}
+        `;
+        card.querySelector('.watch-guide-btn').onclick = () => {
+          closeTvGuideModal();
+          playInTheater(ch);
+        };
+        list.appendChild(card);
+      });
     }
 
     function toggleMobilePreview() {
@@ -2392,6 +2770,91 @@
       } else {
         if (label) label.textContent = 'Mobile View';
         if (btn) btn.classList.replace('bg-purple-600', 'bg-purple-500/20');
+      }
+    }
+
+    function moveSpatialFocus(direction) {
+      const current = document.activeElement;
+
+      // Fast, predictable Left/Right navigation inside horizontal carousel rows
+      if (current && current.classList.contains('stream-card') && current.parentElement && current.parentElement.id.startsWith('track-')) {
+        if (direction === 'ArrowRight' && current.nextElementSibling) {
+          current.nextElementSibling.focus({ preventScroll: true });
+          current.nextElementSibling.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          return;
+        }
+        if (direction === 'ArrowLeft' && current.previousElementSibling) {
+          current.previousElementSibling.focus({ preventScroll: true });
+          current.previousElementSibling.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+          return;
+        }
+      }
+
+      const focusables = Array.from(document.querySelectorAll(
+        '#appViewport button:not(.play-trigger):not(.fav-trigger), #appViewport a[href], #appViewport .stream-card, #appViewport select'
+      )).filter(el => {
+        if (el.disabled || el.offsetParent === null) return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+
+      if (!focusables.length) return;
+      if (!current || current === document.body || !focusables.includes(current)) {
+        const firstTarget = document.querySelector('#billboard button') || focusables[0];
+        firstTarget.focus({ preventScroll: true });
+        firstTarget.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+        return;
+      }
+
+      const curRect = current.getBoundingClientRect();
+      const curCx = curRect.left + curRect.width / 2;
+      const curCy = curRect.top + curRect.height / 2;
+
+      let bestEl = null;
+      let bestScore = Infinity;
+
+      for (const el of focusables) {
+        if (el === current) continue;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const dx = cx - curCx;
+        const dy = cy - curCy;
+
+        let valid = false;
+        let primary = 0;
+        let secondary = 0;
+
+        if (direction === 'ArrowRight' && dx > 12 && Math.abs(dy) < 120) {
+          valid = true;
+          primary = dx;
+          secondary = Math.abs(dy) * 3;
+        } else if (direction === 'ArrowLeft' && dx < -12 && Math.abs(dy) < 120) {
+          valid = true;
+          primary = -dx;
+          secondary = Math.abs(dy) * 3;
+        } else if (direction === 'ArrowDown' && dy > 20) {
+          valid = true;
+          primary = dy;
+          secondary = Math.abs(dx) * 1.2;
+        } else if (direction === 'ArrowUp' && dy < -20) {
+          valid = true;
+          primary = -dy;
+          secondary = Math.abs(dx) * 1.2;
+        }
+
+        if (valid) {
+          const score = primary + secondary;
+          if (score < bestScore) {
+            bestScore = score;
+            bestEl = el;
+          }
+        }
+      }
+
+      if (bestEl) {
+        bestEl.focus({ preventScroll: true });
+        bestEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
       }
     }
 
@@ -2408,13 +2871,29 @@
           return;
         }
 
-        if (!isTheaterOpen) return;
+        if (!isTheaterOpen) {
+          if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+            e.preventDefault();
+            moveSpatialFocus(e.code);
+          }
+          return;
+        }
 
-        if (e.code === 'Escape') {
-          closeTheater();
-        } else if (e.code === 'Space') {
+        if (e.code === 'Escape' || e.code === 'Backspace' || e.key === 'BrowserBack') {
           e.preventDefault();
-          toggleTheaterPlay();
+          const drawer = document.getElementById('theaterChannelDrawer');
+          if (drawer && !drawer.classList.contains('translate-x-full')) {
+            toggleTheaterDrawer(false);
+          } else {
+            closeTheater();
+          }
+        } else if (e.code === 'Space' || e.code === 'Enter') {
+          if (document.activeElement === document.body || document.activeElement === theater) {
+            e.preventDefault();
+            toggleTheaterPlay();
+          }
+        } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+          resetTheaterIdle();
         } else if (e.code === 'ArrowRight') {
           e.preventDefault();
           switchAdjacentChannel(1);
