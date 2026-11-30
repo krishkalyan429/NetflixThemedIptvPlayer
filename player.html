@@ -134,6 +134,15 @@
       height: 100dvh !important;
       z-index: 9999 !important;
     }
+    #netflixTheater.theater-mobile-landscape {
+      position: fixed !important;
+      top: 50% !important;
+      left: 50% !important;
+      width: 100dvh !important;
+      height: 100vw !important;
+      transform: translate(-50%, -50%) rotate(90deg) !important;
+      z-index: 9999 !important;
+    }
 
     /* Custom Range Input */
     input[type="range"].vol-slider {
@@ -1854,7 +1863,7 @@
       clearTimeout(theaterIdleTimer);
       const theater = document.getElementById('netflixTheater');
       const video = document.getElementById('theaterVideo');
-      theater.classList.remove('theater-pseudo-fullscreen');
+      theater.classList.remove('theater-pseudo-fullscreen', 'theater-mobile-landscape');
       theater.classList.add('hidden');
       theater.classList.remove('flex');
       video.pause();
@@ -2012,33 +2021,47 @@
       } catch (e) {}
     }
 
-    async function toggleTheaterFullscreen() {
+    function enterPseudoOrLandscapeFullscreen(theater) {
+      if (window.innerHeight > window.innerWidth) {
+        theater.classList.add('theater-mobile-landscape');
+      } else {
+        theater.classList.add('theater-pseudo-fullscreen');
+      }
+    }
+
+    function toggleTheaterFullscreen() {
       const theater = document.getElementById('netflixTheater');
       const video = document.getElementById('theaterVideo');
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const isPseudo = theater.classList.contains('theater-pseudo-fullscreen') || theater.classList.contains('theater-mobile-landscape');
 
-      if (!fsEl && !theater.classList.contains('theater-pseudo-fullscreen')) {
+      if (!fsEl && !isPseudo) {
         const reqFs = theater.requestFullscreen || theater.webkitRequestFullscreen;
         if (reqFs) {
           try {
-            await reqFs.call(theater);
-            if (screen.orientation && screen.orientation.lock) {
-              screen.orientation.lock('landscape').catch(() => {});
+            const p = reqFs.call(theater);
+            if (p && typeof p.then === 'function') {
+              p.then(() => {
+                if (screen.orientation && screen.orientation.lock) {
+                  screen.orientation.lock('landscape').catch(() => {});
+                }
+              }).catch(() => {
+                enterPseudoOrLandscapeFullscreen(theater);
+              });
             }
-            return;
-          } catch (e) {
-            // Fall through to iOS / video / pseudo-fullscreen
-          }
-        }
-        if (video && typeof video.webkitEnterFullscreen === 'function') {
-          try {
-            video.webkitEnterFullscreen();
             return;
           } catch (e) {}
         }
-        theater.classList.add('theater-pseudo-fullscreen');
+        const iosEnterFs = video && (video.webkitEnterFullscreen || video.webkitEnterFullScreen);
+        if (iosEnterFs && video.webkitSupportsFullscreen !== false) {
+          try {
+            iosEnterFs.call(video);
+            return;
+          } catch (e) {}
+        }
+        enterPseudoOrLandscapeFullscreen(theater);
       } else {
-        theater.classList.remove('theater-pseudo-fullscreen');
+        theater.classList.remove('theater-pseudo-fullscreen', 'theater-mobile-landscape');
         if (document.fullscreenElement) {
           document.exitFullscreen().catch(() => {});
         } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
