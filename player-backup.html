@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IPTV Local Player & Live Streamer</title>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <title>IPTV Classic Player & Live Streamer</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg">
+  <script src="/assets/hls.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -345,14 +347,130 @@
       vertical-align: middle;
       margin-right: 8px;
     }
+
+    /* Enhanced Classic UI Additions */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-ghost {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      text-decoration: none;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .btn-ghost:hover {
+      background: #334155;
+    }
+    .channel-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      outline: none;
+    }
+    .channel-item:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: -2px;
+      background: #1e293b;
+    }
+    .ch-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      object-fit: contain;
+      background: #090d16;
+      border: 1px solid #1e293b;
+      padding: 3px;
+      flex-shrink: 0;
+    }
+    .ch-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .ch-epg {
+      font-size: 11px;
+      color: #38bdf8;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .fav-btn {
+      background: transparent;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .fav-btn.saved {
+      color: #fbbf24;
+      border-color: #fbbf24;
+    }
+    .epg-banner {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #cbd5e1;
+      display: none;
+    }
+    .epg-progress-track {
+      width: 100%;
+      height: 4px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .epg-progress-fill {
+      height: 100%;
+      background: #38bdf8;
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .toolbar-actions button {
+      padding: 7px 11px;
+      font-size: 12px;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+    .toolbar-actions button:hover {
+      background: #334155;
+    }
+
+    @media (max-width: 820px) {
+      body { height: auto; min-height: 100vh; overflow-y: auto; }
+      .app-body { flex-direction: column-reverse; overflow: visible; }
+      .sidebar { width: 100%; min-width: 0; border-right: none; border-top: 1px solid #1e293b; max-height: 55vh; }
+      .player-container { padding: 10px; flex: none; }
+      .video-wrapper { aspect-ratio: 16 / 9; flex: none; }
+      .player-toolbar { padding: 10px 12px; gap: 10px; }
+      .audio-controls { width: 100%; }
+      .audio-controls select { min-width: 0; flex: 1; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand"><span class="brand-icon">▶ LIVE</span> IPTV Player</div>
+    <div class="brand"><span class="brand-icon">▶ LIVE</span> IPTV Classic</div>
     <div class="custom-bar">
       <input id="customUrl" type="text" placeholder="Paste any custom .m3u8 stream URL..." />
       <button onclick="playCustom()">Play URL</button>
+    </div>
+    <div class="header-actions">
+      <a href="/" class="btn-ghost">✨ Modern UI</a>
     </div>
   </header>
 
@@ -362,8 +480,10 @@
       <!-- Quick Filter Tabs -->
       <div class="quick-tabs">
         <div class="tab-btn active" id="tabTelugu" onclick="selectTab('telugu')">⭐ Telugu</div>
-        <div class="tab-btn" id="tabWildlife" onclick="selectTab('wildlife')">🦁 Wildlife / Animal Planet</div>
+        <div class="tab-btn" id="tabWildlife" onclick="selectTab('wildlife')">🦁 Wildlife</div>
         <div class="tab-btn" id="tabKids" onclick="selectTab('kids')">🎈 Kids</div>
+        <div class="tab-btn" id="tabMovies" onclick="selectTab('movies')">🎬 Movies</div>
+        <div class="tab-btn" id="tabFavorites" onclick="selectTab('favorites')">★ Favorites</div>
         <div class="tab-btn" id="tabIndia" onclick="selectTab('india')">🇮🇳 India</div>
         <div class="tab-btn" id="tabAll" onclick="selectTab('all')">🌍 All</div>
       </div>
@@ -412,18 +532,32 @@
           <video id="video" controls autoplay></video>
         </div>
 
-        <!-- Toolbar with Audio Language Selector -->
+        <!-- Toolbar with Audio, Quality & Controls -->
         <div class="player-toolbar">
           <div class="now-playing-info">
             <h2 id="npName">Select a channel to start streaming</h2>
             <p id="npUrl">Built-in CORS & Stream Proxy active</p>
+            <div id="npEpg" class="epg-banner">
+              <span id="npEpgText"></span>
+              <div class="epg-progress-track"><div id="npEpgFill" class="epg-progress-fill"></div></div>
+            </div>
           </div>
 
-          <!-- Real-Time Audio Language Selector -->
+          <div class="toolbar-actions">
+            <button onclick="stepChannel(-1)" title="Previous Channel (Left Arrow)">⏮ Prev</button>
+            <button onclick="stepChannel(1)" title="Next Channel (Right Arrow)">Next ⏭</button>
+            <button onclick="toggleFullscreen()" title="Fullscreen (F)">⛶ Fullscreen</button>
+          </div>
+
+          <!-- Real-Time Audio & Quality Selectors -->
           <div class="audio-controls">
-            <label for="audioTrackSelect">🔊 Audio Language:</label>
+            <label for="audioTrackSelect">🔊 Audio:</label>
             <select id="audioTrackSelect" onchange="onAudioTrackChange()">
               <option value="-1">Default Audio</option>
+            </select>
+            <label for="qualitySelect">📺 Quality:</label>
+            <select id="qualitySelect" onchange="onQualityChange()">
+              <option value="-1">Auto</option>
             </select>
           </div>
 
@@ -510,7 +644,69 @@
       } catch (e) {}
 
       // Default to curated Telugu tab
+      loadEpg();
+      setInterval(loadEpg, 60000);
+      initKeyboardNav();
       selectTab('telugu');
+    }
+
+    let epgNowMap = {};
+    let renderedChannels = [];
+    let currentChannelObj = null;
+    let favorites = JSON.parse(localStorage.getItem('netflix_iptv_favorites') || '[]');
+    const qualitySelect = document.getElementById('qualitySelect');
+    const npEpg = document.getElementById('npEpg');
+    const npEpgText = document.getElementById('npEpgText');
+    const npEpgFill = document.getElementById('npEpgFill');
+
+    function normalizeEpgKey(str) {
+      return (str || '')
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+        .replace(/@[a-z0-9]+/gi, '')
+        .replace(/\.(in|us|uk|ca|gb|au)$/i, '')
+        .replace(/\b(hd|sd|fhd|uhd|4k|live|tv)\b/gi, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    function fmtTime(ms) {
+      return ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    }
+
+    function getEpgForChannel(ch) {
+      if (!ch || !epgNowMap) return null;
+      const keys = [
+        ch.tvgId ? ch.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
+        normalizeEpgKey(ch.tvgId || ''),
+        normalizeEpgKey(ch.name || ''),
+        (ch.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+      ].filter(Boolean);
+      for (const k of keys) {
+        if (epgNowMap[k]) return epgNowMap[k];
+      }
+      return null;
+    }
+
+    async function loadEpg() {
+      try {
+        const res = await fetch('/api/epg/now');
+        if (!res.ok) return;
+        epgNowMap = await res.json();
+        if (currentChannelObj) updateNowPlayingEpg(currentChannelObj);
+        if (renderedChannels.length) renderList(renderedChannels);
+      } catch (e) {}
+    }
+
+    function updateNowPlayingEpg(ch) {
+      const epg = getEpgForChannel(ch);
+      if (!epg) {
+        npEpg.style.display = 'none';
+        return;
+      }
+      const nextStr = epg.nextTitle ? ` • Next: ${epg.nextTitle} (${fmtTime(epg.nextStartMs)})` : '';
+      npEpgText.textContent = `▶ ${epg.title} • ${fmtTime(epg.startMs)}–${fmtTime(epg.stopMs)} (${epg.elapsedMin}/${epg.durationMin}m)${nextStr}`;
+      npEpgFill.style.width = `${Math.max(4, epg.progressPct)}%`;
+      npEpg.style.display = 'block';
     }
 
     function selectTab(tab) {
@@ -529,6 +725,14 @@
         document.getElementById('tabKids').classList.add('active');
         countryContainer.style.display = 'none';
         loadCurated('kids');
+      } else if (tab === 'movies') {
+        document.getElementById('tabMovies').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadCurated('movies');
+      } else if (tab === 'favorites') {
+        document.getElementById('tabFavorites').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadFavoritesTab();
       } else if (tab === 'india') {
         document.getElementById('tabIndia').classList.add('active');
         countryContainer.style.display = 'none';
@@ -537,6 +741,32 @@
         document.getElementById('tabAll').classList.add('active');
         countryContainer.style.display = 'block';
         loadPlaylist(playlistSel.value || 'us.m3u');
+      }
+    }
+
+    async function loadFavoritesTab() {
+      listEl.innerHTML = '<div class="loading"><span class="spinner"></span> Loading favorites...</div>';
+      try {
+        const [t, w, k, m] = await Promise.all([
+          fetch('/api/curated?type=telugu').then(r => r.json()).catch(() => []),
+          fetch('/api/curated?type=wildlife').then(r => r.json()).catch(() => []),
+          fetch('/api/curated?type=kids').then(r => r.json()).catch(() => []),
+          fetch('/api/curated?type=movies').then(r => r.json()).catch(() => [])
+        ]);
+        const pool = [...t, ...w, ...k, ...m];
+        const favChannels = [];
+        const seen = new Set();
+        for (const ch of pool) {
+          if (favorites.includes(ch.url) && !seen.has(ch.url)) {
+            seen.add(ch.url);
+            favChannels.push(ch);
+          }
+        }
+        allChannels = favChannels;
+        searchInput.value = '';
+        filterChannels();
+      } catch (e) {
+        listEl.innerHTML = '<div class="empty-state">No saved favorites yet.</div>';
       }
     }
 
@@ -600,6 +830,7 @@
     }
 
     function renderList(channels) {
+      renderedChannels = channels;
       listEl.innerHTML = '';
       if (!channels.length) {
         listEl.innerHTML = '<div class="empty-state">No matching channels found.</div>';
@@ -610,12 +841,40 @@
       channels.forEach(ch => {
         const li = document.createElement('li');
         li.className = 'channel-item' + (ch.url === currentActiveUrl ? ' active' : '');
+        li.setAttribute('tabindex', '0');
         li.onclick = () => selectChannel(ch);
+        li.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectChannel(ch);
+          }
+        };
+
+        if (ch.logo) {
+          const img = document.createElement('img');
+          img.className = 'ch-logo';
+          img.src = ch.logo;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.onerror = () => img.remove();
+          li.appendChild(img);
+        }
+
+        const body = document.createElement('div');
+        body.className = 'ch-body';
 
         const title = document.createElement('div');
         title.className = 'channel-title';
         title.textContent = ch.name;
-        li.appendChild(title);
+        body.appendChild(title);
+
+        const epg = getEpgForChannel(ch);
+        if (epg) {
+          const epgDiv = document.createElement('div');
+          epgDiv.className = 'ch-epg';
+          epgDiv.textContent = `▶ ${epg.title} · ${epg.durationMin}m`;
+          body.appendChild(epgDiv);
+        }
 
         const meta = document.createElement('div');
         meta.className = 'channel-meta';
@@ -644,17 +903,37 @@
           });
         }
 
-        li.appendChild(meta);
+        body.appendChild(meta);
+        li.appendChild(body);
+
+        const isSaved = favorites.includes(ch.url);
+        const favBtn = document.createElement('button');
+        favBtn.className = 'fav-btn' + (isSaved ? ' saved' : '');
+        favBtn.textContent = isSaved ? '★' : '☆';
+        favBtn.title = isSaved ? 'Remove from Favorites' : 'Save to Favorites';
+        favBtn.onclick = (e) => {
+          e.stopPropagation();
+          const idx = favorites.indexOf(ch.url);
+          if (idx > -1) favorites.splice(idx, 1);
+          else favorites.push(ch.url);
+          localStorage.setItem('netflix_iptv_favorites', JSON.stringify(favorites));
+          if (currentTab === 'favorites') loadFavoritesTab();
+          else renderList(renderedChannels);
+        };
+        li.appendChild(favBtn);
+
         frag.appendChild(li);
       });
       listEl.appendChild(frag);
     }
 
     function selectChannel(ch) {
+      currentChannelObj = ch;
       currentActiveUrl = ch.url;
       npName.textContent = ch.name;
       npUrl.textContent = ch.url;
       document.getElementById('customUrl').value = ch.url;
+      updateNowPlayingEpg(ch);
 
       listEl.querySelectorAll('.channel-item').forEach(item => {
         const titleEl = item.querySelector('.channel-title');
@@ -666,6 +945,59 @@
       });
 
       playStream(ch.url);
+    }
+
+    function stepChannel(dir) {
+      if (!renderedChannels.length) return;
+      const idx = renderedChannels.findIndex(c => c.url === currentActiveUrl);
+      const nextIdx = idx === -1 ? 0 : (idx + dir + renderedChannels.length) % renderedChannels.length;
+      selectChannel(renderedChannels[nextIdx]);
+    }
+
+    function toggleFullscreen() {
+      const target = document.querySelector('.video-wrapper');
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl) {
+        const req = target.requestFullscreen || target.webkitRequestFullscreen;
+        if (req) {
+          try {
+            const p = req.call(target);
+            if (p && p.catch) p.catch(() => {});
+            return;
+          } catch (e) {}
+        }
+        if (video && typeof video.webkitEnterFullscreen === 'function') {
+          try { video.webkitEnterFullscreen(); } catch (e) {}
+        }
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      }
+    }
+
+    function initKeyboardNav() {
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          stepChannel(1);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          stepChannel(-1);
+        } else if (e.code === 'KeyF') {
+          toggleFullscreen();
+        } else if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
+          const items = Array.from(listEl.querySelectorAll('.channel-item'));
+          if (!items.length) return;
+          e.preventDefault();
+          const curIdx = items.indexOf(document.activeElement);
+          const nextIdx = curIdx === -1
+            ? 0
+            : (e.code === 'ArrowDown' ? Math.min(items.length - 1, curIdx + 1) : Math.max(0, curIdx - 1));
+          items[nextIdx].focus();
+          items[nextIdx].scrollIntoView({ block: 'nearest' });
+        }
+      });
     }
 
     function playCustom() {
@@ -708,22 +1040,48 @@
       }
     }
 
+    function updateQualityLevels() {
+      qualitySelect.innerHTML = '<option value="-1">Auto</option>';
+      if (!hls || !hls.levels || hls.levels.length <= 1) {
+        qualitySelect.disabled = true;
+        return;
+      }
+      qualitySelect.disabled = false;
+      hls.levels.forEach((lvl, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = lvl.height ? `${lvl.height}p` : `Level ${idx + 1}`;
+        qualitySelect.appendChild(opt);
+      });
+    }
+
+    function onQualityChange() {
+      if (!hls) return;
+      hls.currentLevel = parseInt(qualitySelect.value, 10);
+    }
+
     function playStream(rawUrl) {
       badge.textContent = 'CONNECTING...';
       badge.className = 'status-badge connecting';
       audioTrackSelect.innerHTML = '<option value="-1">Detecting audio...</option>';
       audioTrackSelect.disabled = true;
+      qualitySelect.innerHTML = '<option value="-1">Auto</option>';
+      qualitySelect.disabled = true;
 
       const proxyUrl = `/proxy?url=${encodeURIComponent(rawUrl)}`;
+      const isTv = /JioPages|Android TV|BRAVIA|SMART-TV|SmartTV|AFT|MIBOX|GoogleTV|Web0S|Tizen|TV/i.test(navigator.userAgent);
 
       if (Hls.isSupported()) {
         if (hls) {
           hls.destroy();
         }
         hls = new Hls({
-          enableWorker: true,
-          lowLatencyMode: true,
-          backBufferLength: 60
+          enableWorker: !isTv,
+          lowLatencyMode: false,
+          capLevelToPlayerSize: true,
+          maxBufferLength: 15,
+          liveSyncDurationCount: 3,
+          backBufferLength: 15
         });
 
         hls.loadSource(proxyUrl);
@@ -734,6 +1092,7 @@
           badge.className = 'status-badge live';
           video.play().catch(e => console.log('Autoplay deferred:', e));
           updateAudioTracks();
+          updateQualityLevels();
         });
 
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {

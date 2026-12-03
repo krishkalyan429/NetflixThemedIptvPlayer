@@ -271,6 +271,23 @@
       font-size: 10px;
       padding: 4px 6px;
     }
+
+    /* TV Lite Mode (Auto-enabled on JioPages / Android TV / SmartTV or ?tv=1) */
+    body.tv-lite-mode *,
+    body.tv-lite-mode *::before,
+    body.tv-lite-mode *::after {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    body.tv-lite-mode #billboardVideo {
+      display: none !important;
+    }
+    body.tv-lite-mode #billboardFallbackImg {
+      opacity: 0.75 !important;
+    }
+    body.tv-lite-mode .stream-card {
+      transition: transform 0.12s ease !important;
+    }
   </style>
 </head>
 <body class="bg-brand-dark text-white antialiased selection:bg-brand-red selection:text-white">
@@ -918,6 +935,11 @@
     let isLocalBackend = false;
     let theaterIdleTimer = null;
     let videoCoverMode = false;
+    const isTvLiteMode = /JioPages|Android TV|BRAVIA|SMART-TV|SmartTV|AFT|MIBOX|GoogleTV|Web0S|Tizen|TV/i.test(navigator.userAgent)
+      || new URLSearchParams(window.location.search).get('tv') === '1';
+    if (isTvLiteMode) {
+      document.body.classList.add('tv-lite-mode');
+    }
 
     let teluguList = [];
     let wildlifeList = [];
@@ -1095,6 +1117,30 @@
           name: "Nick Jr. (720p) [Live]",
           tvgId: "NickJr.us",
           url: "https://jmp2.uk/plu-5ca6748a37b88b269472dad9.m3u8",
+          categories: ["kids"],
+          languages: [{ code: "eng", name: "English" }]
+        },
+        {
+          name: "Cartoon Network (720p) [Live]",
+          tvgId: "CartoonNetwork.pk",
+          logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Cartoon_Network_2010_logo.svg/960px-Cartoon_Network_2010_logo.svg.png",
+          url: "https://vodzong.mjunoon.tv:8087/streamtest/cartoon-network-87/live/87H/chunks.m3u8",
+          categories: ["kids"],
+          languages: [{ code: "eng", name: "English / Hindi" }]
+        },
+        {
+          name: "Disney Channel (720p) [Live]",
+          tvgId: "DisneyChannel.us",
+          logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/2024_Disney_Channel_text_logo.svg/960px-2024_Disney_Channel_text_logo.svg.png",
+          url: "http://4.30.180.36:8420/disneychannel/index.m3u8?token=test",
+          categories: ["kids"],
+          languages: [{ code: "eng", name: "English" }]
+        },
+        {
+          name: "Boomerang (720p) [Live]",
+          tvgId: "Boomerang.us",
+          logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Boomerang_2014_logo.svg/960px-Boomerang_2014_logo.svg.png",
+          url: "http://23.237.104.106:8080/USA_BOOMERANG/index.m3u8",
           categories: ["kids"],
           languages: [{ code: "eng", name: "English" }]
         },
@@ -1840,7 +1886,14 @@
 
       const video = document.getElementById('billboardVideo');
       const imgEl = document.getElementById('billboardFallbackImg');
-      if (imgEl) imgEl.style.opacity = '0.65';
+      if (imgEl) imgEl.style.opacity = isTvLiteMode ? '0.75' : '0.65';
+      if (isTvLiteMode) {
+        if (billboardHls) {
+          billboardHls.destroy();
+          billboardHls = null;
+        }
+        return;
+      }
       video.muted = true;
       const streamUrl = proxyUrl(channel.url);
 
@@ -1956,13 +2009,13 @@
 
       if (Hls.isSupported()) {
         theaterHls = new Hls({
-          enableWorker: true,
+          enableWorker: !isTvLiteMode,
           lowLatencyMode: false,
           capLevelToPlayerSize: true,
-          maxBufferLength: 15,
-          maxMaxBufferLength: 30,
+          maxBufferLength: isTvLiteMode ? 10 : 15,
+          maxMaxBufferLength: isTvLiteMode ? 20 : 30,
           liveSyncDurationCount: 3,
-          backBufferLength: 15
+          backBufferLength: isTvLiteMode ? 10 : 15
         });
 
         theaterHls.loadSource(streamUrl);

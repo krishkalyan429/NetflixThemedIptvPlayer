@@ -299,6 +299,30 @@ const CURATED_KIDS = [
     url: "https://jmp2.uk/plu-5ddd7cb2cbb9010009b4fe32.m3u8",
     category: "kids",
     language: "English"
+  },
+  {
+    name: "Cartoon Network (720p) [Live]",
+    tvgId: "CartoonNetwork.pk",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/80/Cartoon_Network_2010_logo.svg/960px-Cartoon_Network_2010_logo.svg.png",
+    url: "https://vodzong.mjunoon.tv:8087/streamtest/cartoon-network-87/live/87H/chunks.m3u8",
+    category: "kids",
+    language: "English / Hindi"
+  },
+  {
+    name: "Disney Channel (720p) [Live]",
+    tvgId: "DisneyChannel.us",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/2024_Disney_Channel_text_logo.svg/960px-2024_Disney_Channel_text_logo.svg.png",
+    url: "http://4.30.180.36:8420/disneychannel/index.m3u8?token=test",
+    category: "kids",
+    language: "English"
+  },
+  {
+    name: "Boomerang (720p) [Live]",
+    tvgId: "Boomerang.us",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Boomerang_2014_logo.svg/960px-Boomerang_2014_logo.svg.png",
+    url: "http://23.237.104.106:8080/USA_BOOMERANG/index.m3u8",
+    category: "kids",
+    language: "English"
   }
 ];
 
@@ -823,6 +847,7 @@ const server = http.createServer((req, res) => {
       result = CURATED_KIDS.map(c => ({
         name: c.name,
         tvgId: c.tvgId,
+        logo: c.logo || '',
         url: c.url,
         languages: [{ code: c.language.toLowerCase().substring(0, 3), name: c.language }],
         categories: ['kids']
