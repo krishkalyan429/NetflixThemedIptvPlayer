@@ -736,7 +736,7 @@
     </div>
 
     <!-- Slide-Out Quick Channel Zapper Drawer -->
-    <aside id="theaterChannelDrawer" class="fixed top-0 right-0 bottom-0 w-80 sm:w-96 bg-[#111118]/95 border-l border-white/15 backdrop-blur-xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <aside id="theaterChannelDrawer" class="fixed top-0 right-0 bottom-0 w-80 sm:w-96 bg-black/35 border-l border-white/15 backdrop-blur-md z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
       <div class="p-4 border-b border-white/10 flex items-center justify-between">
         <h4 class="font-extrabold text-sm uppercase tracking-wider text-neutral-200">Quick Channel Switcher</h4>
         <button onclick="toggleTheaterDrawer(false)" class="text-neutral-400 hover:text-white p-1">✕</button>
@@ -1270,26 +1270,51 @@
       return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
+    const EPG_ALIASES = {
+      tv9telugu: ['tv9telugunews'],
+      ntvtelugu: ['ntv'],
+      abnandhrajyoti: ['abnandhrajyothi', 'abn'],
+      animalplanet: ['animalplanetenglish', 'animalplanetworld'],
+      nickjr: ['nickjunior', 'nickelodeonjr'],
+      history18: ['historytv18', 'historychannel'],
+      historytv18: ['historychannel', 'historytv18telugu'],
+      bbcearth: ['sonybbcearth']
+    };
+
+    function getChannelEpgKeys(channel) {
+      if (!channel) return [];
+      const rawClean = (channel.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const normName = normalizeEpgClientKey(channel.name || '');
+      const normId = normalizeEpgClientKey(channel.tvgId || '');
+      const rawId = channel.tvgId ? channel.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '';
+      const base = [rawId, normId, normName, rawClean].filter(Boolean);
+      const expanded = [...base];
+      for (const k of base) {
+        if (EPG_ALIASES[k]) expanded.push(...EPG_ALIASES[k]);
+      }
+      return expanded;
+    }
+
     function getChannelEpg(channel) {
       if (!channel || !epgNowMap) return null;
-      const candidates = [
-        channel.tvgId ? channel.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
-        normalizeEpgClientKey(channel.tvgId || ''),
-        normalizeEpgClientKey(channel.name || ''),
-        (channel.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
-      ].filter(Boolean);
-
-      for (const k of candidates) {
+      for (const k of getChannelEpgKeys(channel)) {
         if (epgNowMap[k]) return epgNowMap[k];
       }
       return null;
     }
 
+    let epgRetryCount = 0;
     async function loadEpgData() {
       try {
         const res = await fetch('/api/epg/now');
         if (!res.ok) return;
         epgNowMap = await res.json();
+        if (Object.keys(epgNowMap).length === 0 && epgRetryCount < 5) {
+          epgRetryCount++;
+          setTimeout(loadEpgData, 3000);
+          return;
+        }
+        epgRetryCount = 0;
         if (heroChannel) updateHeroEpgDisplay(heroChannel);
         if (currentChannel) updateTheaterEpgDisplay(currentChannel);
         if (teluguList.length) {
@@ -2758,13 +2783,7 @@
 
         let items = null;
         if (tvGuideCache) {
-          const keys = [
-            ch.tvgId ? ch.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
-            normalizeEpgClientKey(ch.tvgId || ''),
-            normalizeEpgClientKey(ch.name || ''),
-            cleanName.toLowerCase().replace(/[^a-z0-9]/g, '')
-          ].filter(Boolean);
-          for (const k of keys) {
+          for (const k of getChannelEpgKeys(ch)) {
             if (tvGuideCache[k]) { items = tvGuideCache[k]; break; }
           }
         }

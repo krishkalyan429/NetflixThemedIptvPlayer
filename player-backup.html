@@ -98,9 +98,14 @@
       display: flex;
       background: #090d16;
       border-bottom: 1px solid #1e293b;
-      padding: 6px;
-      gap: 4px;
+      padding: 8px;
+      gap: 6px;
       overflow-x: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .quick-tabs::-webkit-scrollbar {
+      display: none;
     }
     .tab-btn {
       flex: 1;
@@ -165,15 +170,29 @@
       flex: 1;
       overflow-y: auto;
       list-style: none;
+      scrollbar-width: thin;
+      scrollbar-color: #334155 #0f172a;
+    }
+    .channel-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .channel-list::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .channel-list::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 999px;
     }
     .channel-item {
-      padding: 11px 14px;
+      padding: 10px 12px;
       border-bottom: 1px solid #1e293b;
       cursor: pointer;
       display: flex;
-      flex-direction: column;
-      gap: 4px;
-      transition: background 0.1s;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: background 0.12s ease;
       border-left: 3px solid transparent;
     }
     .channel-item:hover {
@@ -369,9 +388,9 @@
       background: #334155;
     }
     .channel-item {
-      display: flex;
+      flex-direction: row;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       outline: none;
     }
     .channel-item:focus-visible {
@@ -380,13 +399,28 @@
       background: #1e293b;
     }
     .ch-logo {
-      width: 34px;
-      height: 34px;
-      border-radius: 6px;
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
       object-fit: contain;
-      background: #090d16;
-      border: 1px solid #1e293b;
-      padding: 3px;
+      background: linear-gradient(135deg, #1e293b, #090d16);
+      border: 1px solid #334155;
+      padding: 4px;
+      flex-shrink: 0;
+    }
+    .ch-avatar {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #1e293b);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 0.5px;
       flex-shrink: 0;
     }
     .ch-body {
@@ -673,14 +707,28 @@
       return ms ? new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
     }
 
+    const EPG_ALIASES = {
+      tv9telugu: ['tv9telugunews'],
+      ntvtelugu: ['ntv'],
+      abnandhrajyoti: ['abnandhrajyothi', 'abn'],
+      animalplanet: ['animalplanetenglish', 'animalplanetworld'],
+      nickjr: ['nickjunior', 'nickelodeonjr'],
+      historytv18: ['historychannel', 'historytv18telugu'],
+      bbcearth: ['sonybbcearth']
+    };
+
     function getEpgForChannel(ch) {
       if (!ch || !epgNowMap) return null;
-      const keys = [
+      const base = [
         ch.tvgId ? ch.tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
         normalizeEpgKey(ch.tvgId || ''),
         normalizeEpgKey(ch.name || ''),
         (ch.name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
       ].filter(Boolean);
+      const keys = [...base];
+      for (const k of base) {
+        if (EPG_ALIASES[k]) keys.push(...EPG_ALIASES[k]);
+      }
       for (const k of keys) {
         if (epgNowMap[k]) return epgNowMap[k];
       }
@@ -850,14 +898,25 @@
           }
         };
 
+        const cleanName = ch.name.replace(/\(.*?\)|\[.*?\]/g, '').trim();
+        const initials = cleanName.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'TV';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'ch-avatar';
+        avatar.textContent = initials;
+
         if (ch.logo) {
           const img = document.createElement('img');
           img.className = 'ch-logo';
           img.src = ch.logo;
-          img.alt = '';
+          img.alt = cleanName;
           img.loading = 'lazy';
-          img.onerror = () => img.remove();
+          img.onerror = () => {
+            img.replaceWith(avatar);
+          };
           li.appendChild(img);
+        } else {
+          li.appendChild(avatar);
         }
 
         const body = document.createElement('div');

@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const dns = require('dns');
 const net = require('net');
+const zlib = require('zlib');
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -389,11 +390,13 @@ const httpsAgent = new https.Agent({ keepAlive: true, maxSockets: 64 });
 // EPG (Electronic Program Guide) Cache & XMLTV Parser
 // =========================================================
 const EPG_SOURCES = [
-  'https://www.open-epg.com/files/india2.xml',
-  'https://www.open-epg.com/files/india1.xml'
+  'https://epgshare01.online/epgshare01/epg_ripper_IN4.xml.gz',
+  'https://epgshare01.online/epgshare01/epg_ripper_IN1.xml.gz',
+  'https://epg.pw/xmltv/epg_IN.xml'
 ];
 const EPG_CACHE_TTL_MS = 30 * 60 * 1000;
 let epgProgramsByChannel = new Map(); // normKey -> [{ startMs, stopMs, title, desc }]
+let epgLogosByKey = new Map(); // normKey -> iconUrl
 let epgLastFetch = 0;
 let epgFetchPromise = null;
 
@@ -439,7 +442,16 @@ function fetchTextUrl(url) {
       }
       const chunks = [];
       res.on('data', c => chunks.push(c));
-      res.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      res.on('end', () => {
+        try {
+          const buf = Buffer.concat(chunks);
+          const isGzip = url.endsWith('.gz') || (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b);
+          const out = isGzip ? zlib.gunzipSync(buf).toString('utf8') : buf.toString('utf8');
+          resolve(out);
+        } catch (err) {
+          reject(err);
+        }
+      });
     });
     req.setTimeout(15000, () => req.destroy(new Error('EPG timeout')));
     req.on('error', reject);
@@ -457,15 +469,40 @@ async function refreshEpgCache() {
     for (const url of EPG_SOURCES) {
       try {
         const xml = await fetchTextUrl(url);
-        const progRegex = /<programme\s+start="([^"]+)"\s+stop="([^"]+)"\s+channel="([^"]+)"[^>]*>([\s\S]*?)<\/programme>/g;
+        const channelDisplayMap = new Map();
+        const chRegex = /<channel\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/channel>/g;
+        let chMatch;
+        while ((chMatch = chRegex.exec(xml)) !== null) {
+          const id = decodeXmlEntities(chMatch[1]);
+          const body = chMatch[2];
+          const dnMatch = body.match(/<display-name[^>]*>([\s\S]*?)<\/display-name>/);
+          const disp = dnMatch ? decodeXmlEntities(dnMatch[1]).trim() : '';
+          if (disp) channelDisplayMap.set(id, disp);
+          const iconMatch = body.match(/<icon\s+src="([^"]+)"/);
+          if (iconMatch && iconMatch[1].startsWith('http')) {
+            const iconUrl = decodeXmlEntities(iconMatch[1]);
+            for (const k of [normalizeEpgKey(id), id.toLowerCase().replace(/[^a-z0-9]/g, ''), disp ? normalizeEpgKey(disp) : '']) {
+              if (k && !epgLogosByKey.has(k)) epgLogosByKey.set(k, iconUrl);
+            }
+          }
+        }
+
+        const progRegex = /<programme\s+([^>]+)>([\s\S]*?)<\/programme>/g;
         let match;
         while ((match = progRegex.exec(xml)) !== null) {
-          const startMs = parseXmltvDate(match[1]);
-          const stopMs = parseXmltvDate(match[2]);
+          const attrs = match[1];
+          const startAttr = attrs.match(/start="([^"]+)"/);
+          const stopAttr = attrs.match(/stop="([^"]+)"/);
+          const chAttr = attrs.match(/channel="([^"]+)"/);
+          if (!startAttr || !stopAttr || !chAttr) continue;
+
+          const startMs = parseXmltvDate(startAttr[1]);
+          const stopMs = parseXmltvDate(stopAttr[1]);
           if (!startMs || !stopMs || stopMs < minWindow || startMs > maxWindow) continue;
 
-          const chId = decodeXmlEntities(match[3]);
-          const inner = match[4];
+          const chId = decodeXmlEntities(chAttr[1]);
+          const dispName = channelDisplayMap.get(chId) || '';
+          const inner = match[2];
           const titleMatch = inner.match(/<title[^>]*>([\s\S]*?)<\/title>/);
           if (!titleMatch) continue;
           const title = decodeXmlEntities(titleMatch[1]).trim();
@@ -474,7 +511,9 @@ async function refreshEpgCache() {
 
           const keys = new Set([
             normalizeEpgKey(chId),
-            chId.toLowerCase().replace(/[^a-z0-9]/g, '')
+            chId.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            dispName ? normalizeEpgKey(dispName) : '',
+            dispName ? dispName.toLowerCase().replace(/[^a-z0-9]/g, '') : ''
           ]);
           for (const k of keys) {
             if (!k) continue;
@@ -549,6 +588,35 @@ function getUpcomingGuideSnapshot(hours = 6) {
     }
   }
   return guide;
+}
+
+const EXTRA_CHANNEL_LOGOS = {
+  etvcomedy: 'https://jiotvimages.cdn.jio.com/dare_images/images/ETV_Comedy.png',
+  etvjosh: 'https://jiotvimages.cdn.jio.com/dare_images/images/ETV_Josh.png',
+  etvnews: 'https://jiotvimages.cdn.jio.com/dare_images/images/ETV_News.png',
+  etvmusic: 'https://etvcoin.s3.ap-south-1.amazonaws.com/uploads/channellogo1787822939Music-Logo-100x100-P.png',
+  etvbeats: 'https://d3bd0tgyk368z1.cloudfront.net/etvimages/etvbeats/LG/Logowithtransparentbackground400%C3%97200.png',
+  wowkidz: 'https://d229kpbsb5jevy.cloudfront.net/yupptvnew/content/common/channel/logos/mjvezt.png',
+  wowkidztelugu: 'https://d229kpbsb5jevy.cloudfront.net/yupptvnew/content/common/channel/logos/mjvezt.png',
+  wowkidzhindi: 'https://d229kpbsb5jevy.cloudfront.net/yupptvnew/content/common/channel/logos/mjvezt.png',
+  ntvtelugu: 'https://dtil.tmsimg.com/assets/s154897_ld_h15_aa.png?lock=720x540',
+  abnandhrajyoti: 'https://dtil.tmsimg.com/assets/s142517_ld_h15_aa.png?lock=720x540',
+  teluguone: 'https://dvvlqr1rtlak3.cloudfront.net/TeluguOne/teluguone_logo_resized_400x200.png',
+  bhakthitv: 'https://upload.wikimedia.org/wikipedia/en/6/61/Bhakthi_TV_logo.jpg'
+};
+
+function findChannelLogo(tvgId, name) {
+  const keys = [
+    tvgId ? tvgId.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') : '',
+    normalizeEpgKey(tvgId || ''),
+    normalizeEpgKey(name || ''),
+    (name || '').replace(/\([^)]*\)|\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  ].filter(Boolean);
+  for (const k of keys) {
+    if (epgLogosByKey.has(k)) return epgLogosByKey.get(k);
+    if (EXTRA_CHANNEL_LOGOS[k]) return EXTRA_CHANNEL_LOGOS[k];
+  }
+  return '';
 }
 
 // Pre-warm EPG cache in background on startup
@@ -831,6 +899,7 @@ const server = http.createServer((req, res) => {
       result = CURATED_TELUGU.map(c => ({
         name: c.name,
         tvgId: c.tvgId,
+        logo: c.logo || findChannelLogo(c.tvgId, c.name),
         url: c.url,
         languages: [{ code: 'tel', name: 'Telugu' }],
         categories: [c.category]
@@ -839,6 +908,7 @@ const server = http.createServer((req, res) => {
       result = CURATED_WILDLIFE.map(c => ({
         name: c.name,
         tvgId: c.tvgId,
+        logo: c.logo || findChannelLogo(c.tvgId, c.name),
         url: c.url,
         languages: [{ code: 'eng', name: c.language }],
         categories: ['documentary', 'wildlife']
@@ -847,7 +917,7 @@ const server = http.createServer((req, res) => {
       result = CURATED_KIDS.map(c => ({
         name: c.name,
         tvgId: c.tvgId,
-        logo: c.logo || '',
+        logo: c.logo || findChannelLogo(c.tvgId, c.name),
         url: c.url,
         languages: [{ code: c.language.toLowerCase().substring(0, 3), name: c.language }],
         categories: ['kids']
@@ -856,6 +926,7 @@ const server = http.createServer((req, res) => {
       result = CURATED_MOVIES.map(c => ({
         name: c.name,
         tvgId: c.tvgId,
+        logo: c.logo || findChannelLogo(c.tvgId, c.name),
         url: c.url,
         languages: [{ code: 'tel', name: c.language }],
         categories: ['movies']
