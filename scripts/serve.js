@@ -5,6 +5,7 @@ const path = require('path');
 const dns = require('dns');
 const net = require('net');
 const zlib = require('zlib');
+const os = require('os');
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -260,46 +261,36 @@ const CURATED_KIDS = [
     language: "Hindi"
   },
   {
-    name: "Nickelodeon (720p) [Live]",
+    name: "Nickelodeon HD (720p) [Live]",
     tvgId: "Nickelodeon.us",
-    url: "https://jmp2.uk/plu-5ca673e0d0bd6c2689c94ce3.m3u8",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Nickelodeon_2009_logo.svg/960px-Nickelodeon_2009_logo.svg.png",
+    url: "https://x1colegal.com/hls/stream.m3u8",
     category: "kids",
     language: "English"
   },
   {
-    name: "Nick Jr. (720p) [Live]",
+    name: "Nick Jr. (720p) [Live - Multi-Audio]",
     tvgId: "NickJr.us",
-    url: "https://jmp2.uk/plu-5ca6748a37b88b269472dad9.m3u8",
+    logo: "https://i.imgur.com/6p3eFgf.png",
+    url: "http://102.129.186.182:81/nick/index.m3u8",
     category: "kids",
-    language: "English"
+    language: "English / Multi"
   },
   {
-    name: "Nickelodeon Toons (720p) [Live]",
+    name: "Nickelodeon Arabia (1080p) [Live]",
+    tvgId: "NickelodeonArabia.ae",
+    logo: "https://i.imgur.com/E84jnP8.png",
+    url: "http://85.237.89.159:3342/ar-s/Nickelodeon/index.m3u8",
+    category: "kids",
+    language: "English / Arabic"
+  },
+  {
+    name: "Nicktoons (720p) [Live]",
     tvgId: "NickelodeonToons.us",
-    url: "https://jmp2.uk/plu-645951c0e94c38000802d2cb.m3u8",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/d/d8/Nicktoons_UK_Logo_2014.png",
+    url: "http://88.212.15.50/live/test_nicktoons/playlist.m3u8",
     category: "kids",
-    language: "English"
-  },
-  {
-    name: "Baby Shark TV (720p) [Live]",
-    tvgId: "BabySharkTV.us",
-    url: "https://jmp2.uk/plu-5fab09a8749b1a00077d35d2.m3u8",
-    category: "kids",
-    language: "English"
-  },
-  {
-    name: "Nickelodeon Teen (720p) [Live]",
-    tvgId: "NickelodeonTeen.us",
-    url: "https://jmp2.uk/plu-60f5fabf0721880007cd50e3.m3u8",
-    category: "kids",
-    language: "English"
-  },
-  {
-    name: "Nick Jr Club (720p) [Live]",
-    tvgId: "NickJrClub.us",
-    url: "https://jmp2.uk/plu-5ddd7cb2cbb9010009b4fe32.m3u8",
-    category: "kids",
-    language: "English"
+    language: "Multi-Audio"
   },
   {
     name: "Cartoon Network (720p) [Live]",
@@ -1037,4 +1028,14 @@ server.listen(PORT, HOST, () => {
   console.log(`IPTV Server running at http://${HOST}:${PORT}`);
   console.log(`- Modern Player: http://localhost:${PORT}`);
   console.log(`- Backup/Classic UI: http://localhost:${PORT}/legacy`);
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const netInfo of nets[name] || []) {
+      if (netInfo.family === 'IPv4' && !netInfo.internal) {
+        console.log(`- LAN / Mobile (${name}): http://${netInfo.address}:${PORT}`);
+        console.log(`- Android TV (TV Lite): http://${netInfo.address}:${PORT}/?tv=1`);
+        console.log(`- TV Classic UI: http://${netInfo.address}:${PORT}/legacy`);
+      }
+    }
+  }
 });
