@@ -211,14 +211,14 @@ const CURATED_WILDLIFE = [
   {
     name: "BBC Earth (1080p) [Live]",
     tvgId: "BBCEarth.uk",
-    url: "https://jmp2.uk/plu-656535fc2c46f30008870fae.m3u8",
+    url: "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/656535fc2c46f30008870fae/master.m3u8?deviceId=channel&deviceModel=web&deviceVersion=1.0&appVersion=1.0&deviceType=rokuChannel&deviceMake=rokuChannel&deviceDNT=1&advertisingId=channel&embedPartner=rokuChannel&appName=rokuchannel&is_lat=1&bmodel=bm1&content=channel&platform=web&tags=ROKU_CONTENT_TAGS&coppa=false&content_type=livefeed&rdid=channel&genre=ROKU_ADS_CONTENT_GENRE&content_rating=ROKU_ADS_CONTENT_RATING&studio_id=viacom&channel_id=channel",
     category: "documentary",
     language: "English"
   },
   {
     name: "Love Nature (1080p) [Live]",
     tvgId: "LoveNature.ca",
-    url: "https://jmp2.uk/plu-66df8a29b25d2b0008fc5fe0.m3u8",
+    url: "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/66df8a29b25d2b0008fc5fe0/master.m3u8?deviceId=channel&deviceModel=web&deviceVersion=1.0&appVersion=1.0&deviceType=rokuChannel&deviceMake=rokuChannel&deviceDNT=1&advertisingId=channel&embedPartner=rokuChannel&appName=rokuchannel&is_lat=1&bmodel=bm1&content=channel&platform=web&tags=ROKU_CONTENT_TAGS&coppa=false&content_type=livefeed&rdid=channel&genre=ROKU_ADS_CONTENT_GENRE&content_rating=ROKU_ADS_CONTENT_RATING&studio_id=viacom&channel_id=channel",
     category: "documentary",
     language: "English"
   },
@@ -313,6 +313,13 @@ const CURATED_KIDS = [
     tvgId: "Boomerang.us",
     logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Boomerang_2014_logo.svg/960px-Boomerang_2014_logo.svg.png",
     url: "http://23.237.104.106:8080/USA_BOOMERANG/index.m3u8",
+    category: "kids",
+    language: "English"
+  },
+  {
+    name: "Baby Shark TV (720p) [Live]",
+    tvgId: "BabySharkTV.us",
+    url: "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5fab09a8749b1a00077d35d2/master.m3u8?deviceId=channel&deviceModel=web&deviceVersion=1.0&appVersion=1.0&deviceType=rokuChannel&deviceMake=rokuChannel&deviceDNT=1&advertisingId=channel&embedPartner=rokuChannel&appName=rokuchannel&is_lat=1&bmodel=bm1&content=channel&platform=web&tags=ROKU_CONTENT_TAGS&coppa=false&content_type=livefeed&rdid=channel&genre=ROKU_ADS_CONTENT_GENRE&content_rating=ROKU_ADS_CONTENT_RATING&studio_id=viacom&channel_id=channel",
     category: "kids",
     language: "English"
   }
