@@ -21,6 +21,28 @@ const MIME_TYPES = {
   '.png': 'image/png'
 };
 
+/**
+ * Send a gzip-compressed response when supported by the client to reduce bandwidth.
+ */
+function sendCompressed(req, res, statusCode, headers, body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  const acceptEnc = (req.headers['accept-encoding'] || '').toLowerCase();
+  if (acceptEnc.includes('gzip') && buf.length > 1024) {
+    zlib.gzip(buf, (err, compressed) => {
+      if (err) {
+        res.writeHead(statusCode, headers);
+        res.end(buf);
+        return;
+      }
+      res.writeHead(statusCode, { ...headers, 'Content-Encoding': 'gzip', 'Vary': 'Accept-Encoding' });
+      res.end(compressed);
+    });
+    return;
+  }
+  res.writeHead(statusCode, headers);
+  res.end(buf);
+}
+
 // Curated 100% verified live streams
 const CURATED_TELUGU = [
   {
@@ -345,6 +367,105 @@ const CURATED_MOVIES = [
     tvgId: "00sReplay.us",
     url: "https://jmp2.uk/plu-5ca675000000000000000000.m3u8",
     category: "movies",
+    language: "English"
+  }
+];
+
+const CURATED_SPORTS = [
+  {
+    name: "Star Sports 1 HD (1080p) [Live]",
+    tvgId: "StarSports1.in@HD",
+    logo: "https://dtil.tmsimg.com/assets/s143837_ld_h15_aa.png?lock=720x540",
+    url: "http://111.88.7.92:8000/play/a05r/index.m3u8",
+    category: "sports",
+    language: "English / Hindi"
+  },
+  {
+    name: "Star Sports Khel (1080p) [Live]",
+    tvgId: "StarSportsKhel.in@SD",
+    logo: "https://xstreamcp-assets-msp.streamready.in/assets/LIVETV/LIVECHANNEL/LIVETV_LIVETVCHANNEL_STAR_SPORTS_KHEL/images/LOGO_HD/LOGO_HD_image.png",
+    url: "http://103.175.73.12:8080/live/151/151_0.m3u8",
+    category: "sports",
+    language: "Hindi / English"
+  },
+  {
+    name: "DD Sports HD (1080p) [Live]",
+    tvgId: "DDSports.in@HD",
+    logo: "https://dtil.tmsimg.com/assets/s158255_ld_h15_aa.png?lock=720x540",
+    url: "https://cdn.pishow.tv/ott/live/1161/master.m3u8",
+    category: "sports",
+    language: "Hindi / English"
+  },
+  {
+    name: "Cricket Gold (1080p) [Live]",
+    tvgId: "CricketGold.au@SD",
+    logo: "https://resources.cricket-australia.pulselive.com/cricket-australia/photo/2025/07/25/836eddae-4329-4542-ad17-dcd37e9d951a/Cricket-Gold-1920x1080_noBG.png",
+    url: "https://streams2.sofast.tv/ptnr-yupptv/title-cricketgold/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/b2048bb8-1686-4432-aa50-647245383e0c/manifest.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "ESPN HD (720p) [Live]",
+    tvgId: "ESPN.us@HD",
+    logo: "https://imgx.fubo.tv/station_logos/espn-hd_c.png",
+    url: "http://85.237.89.160:9590/usa-s/ESPN-HD/index.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "ESPN 2 HD (720p) [Live]",
+    tvgId: "ESPN2.us@HD",
+    logo: "https://i.imgur.com/00tsvjE.png",
+    url: "http://85.237.89.160:9590/usa-s/ESPN-2-HD/index.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "Eurosport 1 UK (720p) [Live]",
+    tvgId: "Eurosport1.fr@UK",
+    logo: "https://i.imgur.com/olQJgm7.png",
+    url: "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_1_en/live.livx/playlist.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "Eurosport 2 UK (540p) [Live]",
+    tvgId: "Eurosport2.fr@UK",
+    logo: "https://i.imgur.com/f56dHgR.png",
+    url: "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_2_en/live.livx/playlist.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "beIN Sports English 1 (576p) [Live]",
+    tvgId: "beINSportsEnglish1.qa@SD",
+    logo: "https://i.imgur.com/uqVwDrB.png",
+    url: "http://27.124.71.27/beIN_Sports_1/index.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "beIN Sports English 2 (576p) [Live]",
+    tvgId: "beINSportsEnglish2.qa@SD",
+    logo: "https://i.imgur.com/dWNbCyx.png",
+    url: "http://27.124.71.27/beIN_Sports_2/index.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "beIN SPORTS XTRA (1080p) [Live]",
+    tvgId: "beINSPORTSXTRA.us@SD",
+    logo: "https://i.ibb.co/HT49GPmB/XTRA-2.png",
+    url: "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
+    category: "sports",
+    language: "English"
+  },
+  {
+    name: "FIFA+ (1080p) [Live]",
+    tvgId: "FIFAPlus.uk@English",
+    logo: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png",
+    url: "https://95cedebd.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fRklGQVBsdXNFbmdsaXNoX0hMUw/playlist.m3u8",
+    category: "sports",
     language: "English"
   }
 ];
@@ -747,14 +868,13 @@ function executeProxyRequest(parsed, targetUrl, req, res, redirectCount) {
           }
         }).join('\n');
 
-        res.writeHead(200, {
+        sendCompressed(req, res, 200, {
           'Content-Type': 'application/vnd.apple.mpegurl',
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Headers': '*',
           'Access-Control-Allow-Methods': 'GET, OPTIONS',
           'Cache-Control': 'no-cache'
-        });
-        res.end(rewritten);
+        }, rewritten);
       });
     } else {
       // Direct binary stream (.ts, .aac, .m4s, key, etc.)
@@ -929,9 +1049,17 @@ const server = http.createServer((req, res) => {
         languages: [{ code: 'tel', name: c.language }],
         categories: ['movies']
       }));
+    } else if (type === 'sports') {
+      result = CURATED_SPORTS.map(c => ({
+        name: c.name,
+        tvgId: c.tvgId,
+        logo: c.logo || findChannelLogo(c.tvgId, c.name),
+        url: c.url,
+        languages: [{ code: 'eng', name: c.language }],
+        categories: ['sports']
+      }));
     }
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify(result));
+    sendCompressed(req, res, 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60' }, JSON.stringify(result));
     return;
   }
 
@@ -941,8 +1069,7 @@ const server = http.createServer((req, res) => {
       refreshEpgCache().catch(() => {});
     }
     const snapshot = getNowPlayingSnapshot();
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify(snapshot));
+    sendCompressed(req, res, 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=30' }, JSON.stringify(snapshot));
     return;
   }
 
@@ -994,15 +1121,13 @@ const server = http.createServer((req, res) => {
     });
     const langs = [...usedLangs].map(code => ({ code, name: langMap[code] || code }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify(langs));
+    sendCompressed(req, res, 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, JSON.stringify(langs));
     return;
   }
 
   // API: list categories
   if (reqPath === '/api/categories') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify(categoriesData));
+    sendCompressed(req, res, 200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, JSON.stringify(categoriesData));
     return;
   }
 
@@ -1026,8 +1151,13 @@ const server = http.createServer((req, res) => {
     }
     const ext = path.extname(fullPath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType, 'Access-Control-Allow-Origin': '*' });
-    res.end(data);
+    const isCompressible = ['.html', '.js', '.css', '.json', '.m3u', '.m3u8', '.svg'].includes(ext);
+    if (isCompressible) {
+      sendCompressed(req, res, 200, { 'Content-Type': contentType, 'Access-Control-Allow-Origin': '*' }, data);
+    } else {
+      res.writeHead(200, { 'Content-Type': contentType, 'Access-Control-Allow-Origin': '*' });
+      res.end(data);
+    }
   });
 });
 

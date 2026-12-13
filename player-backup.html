@@ -517,6 +517,7 @@
         <div class="tab-btn" id="tabWildlife" onclick="selectTab('wildlife')">🦁 Wildlife</div>
         <div class="tab-btn" id="tabKids" onclick="selectTab('kids')">🎈 Kids</div>
         <div class="tab-btn" id="tabMovies" onclick="selectTab('movies')">🎬 Movies</div>
+        <div class="tab-btn" id="tabSports" onclick="selectTab('sports')">🏆 Sports</div>
         <div class="tab-btn" id="tabFavorites" onclick="selectTab('favorites')">★ Favorites</div>
         <div class="tab-btn" id="tabIndia" onclick="selectTab('india')">🇮🇳 India</div>
         <div class="tab-btn" id="tabAll" onclick="selectTab('all')">🌍 All</div>
@@ -777,6 +778,10 @@
         document.getElementById('tabMovies').classList.add('active');
         countryContainer.style.display = 'none';
         loadCurated('movies');
+      } else if (tab === 'sports') {
+        document.getElementById('tabSports').classList.add('active');
+        countryContainer.style.display = 'none';
+        loadCurated('sports');
       } else if (tab === 'favorites') {
         document.getElementById('tabFavorites').classList.add('active');
         countryContainer.style.display = 'none';
