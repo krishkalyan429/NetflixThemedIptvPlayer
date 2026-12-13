@@ -1,3 +1,13 @@
+---
+title: Netflix IPTV Player
+emoji: 📺
+colorFrom: red
+colorTo: gray
+sdk: docker
+app_port: 3000
+pinned: false
+---
+
 # IPTV Web Player
 
 A lightweight, zero-dependency Node.js IPTV web player with a Netflix-style modern UI, an enhanced classic sidebar UI, live EPG schedules, Android TV & mobile support, and a hardened built-in CORS/HLS streaming proxy.
